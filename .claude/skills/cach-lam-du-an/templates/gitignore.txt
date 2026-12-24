@@ -1,0 +1,13 @@
+# Đổi tên file này thành .gitignore
+.private/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.venv/
+__pycache__/
+screenshots/
+.DS_Store
+Thumbs.db
+desktop.ini

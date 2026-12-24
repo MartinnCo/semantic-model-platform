@@ -1,0 +1,19 @@
+# secrets & private
+.env
+.env.*
+!.env.example
+.private/
+
+# local artifacts
+node_modules/
+dist/
+.venv/
+__pycache__/
+screenshots/
+graphify-out/
+.playwright-cli/
+.taste-skill/
+
+.DS_Store
+Thumbs.db
+desktop.ini

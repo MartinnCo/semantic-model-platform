@@ -1,0 +1,12 @@
+{
+  "extraKnownMarketplaces": {
+    "addy-agent-skills": { "source": { "source": "git", "url": "https://github.com/addyosmani/agent-skills.git" } },
+    "ponytail": { "source": { "source": "git", "url": "https://github.com/DietrichGebert/ponytail.git" } },
+    "thedotmack": { "source": { "source": "git", "url": "https://github.com/thedotmack/claude-mem.git" } }
+  },
+  "enabledPlugins": {
+    "agent-skills@addy-agent-skills": true,
+    "ponytail@ponytail": true,
+    "claude-mem@thedotmack": true
+  }
+}
