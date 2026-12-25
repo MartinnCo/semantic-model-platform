@@ -12,4 +12,11 @@ assert.ok(!english(bo('Bao nhiêu nhân viên nghỉ việc?')).includes('headco
 const left=(q,...known)=>leftover(bo(q),known).join(' ');
 assert.strictEqual(left('Cost of sales','revenue','sales'),'cost');assert.strictEqual(left('Tổng quân số năm 2026?','headcount'),'');assert.strictEqual(left('What was revenue by region in March 2025?','revenue','region'),'');
 assert.strictEqual(left('New hires in the Marketing Center','new hires'),'marketing center');
+// shared lists: the model keeps unused names, renaming reaches helper KPIs too, removing moves the KPIs
+eval(read('core').split('\n').filter(l=>/^(const LISTS|function renameItem)/.test(l)).join('\n').replace(/\bM\b/g,'lists')+';Object.assign(globalThis,{listOf,renameItem,sameItem})');
+globalThis.lists={groups:['Unused'],units:[],metrics:[{group:'Sales',unit:'USD'},{group:'Sales',unit:'%',hidden:true},{unit:''}]};lists.groups=listOf(lists,'group');lists.units=listOf(lists,'unit');
+assert.deepStrictEqual([lists.groups,lists.units],[['Unused','Sales'],['%','USD']]);assert.strictEqual(sameItem('group','sales'),'Sales');
+renameItem('group','Sales','Revenue');assert.deepStrictEqual([lists.groups,lists.metrics.map(m=>m.group)],[['Unused','Revenue'],['Revenue','Revenue',undefined]]);
+renameItem('group','Revenue','');assert.deepStrictEqual([listOf(lists,'group'),lists.metrics[1].group],[['Unused'],'']);
+renameItem('unit','USD','VND');assert.deepStrictEqual([listOf(lists,'unit'),lists.metrics[0].unit],[['%','VND'],'VND']);
 console.log('ok');
