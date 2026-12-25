@@ -387,6 +387,7 @@ metrics:
     group: Movements
     status: reviewed
     description: 'New hires minus departures. Transfers are excluded. Equals the headcount change of each current org unit.'
+    synonyms: [workforce growth, headcount change, growth or decline in staff]
     type: derived
     expression: new_hires - departures
     unit: people
