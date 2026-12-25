@@ -1,0 +1,41 @@
+﻿org_unit_id,org_unit_code,org_unit_name,unit_level,parent_org_unit_id,center_name
+OU01,CORP,Sample Corporation,1,,
+OU02,SW,Software Center,2,OU01,Software Center
+OU03,SW01,Web Development Department,3,OU02,Software Center
+OU04,SW02,Mobile Development Department,3,OU02,Software Center
+OU05,SW03,Quality Assurance Department,3,OU02,Software Center
+OU06,SW04,Product Design Department,3,OU02,Software Center
+OU07,DA,Data Center,2,OU01,Data Center
+OU08,DA01,Data Engineering Department,3,OU07,Data Center
+OU09,DA02,Data Analytics Department,3,OU07,Data Center
+OU10,DA03,Artificial Intelligence Department,3,OU07,Data Center
+OU11,IN,Infrastructure Center,2,OU01,Infrastructure Center
+OU12,IN01,Cloud Computing Department,3,OU11,Infrastructure Center
+OU13,IN02,Networking Department,3,OU11,Infrastructure Center
+OU14,IN03,System Operations Department,3,OU11,Infrastructure Center
+OU15,IS,Information Security Center,2,OU01,Information Security Center
+OU16,IS01,Security Monitoring Department,3,OU15,Information Security Center
+OU17,IS02,Security Assessment Department,3,OU15,Information Security Center
+OU18,IS03,Incident Response Department,3,OU15,Information Security Center
+OU19,SA,Sales Center,2,OU01,Sales Center
+OU20,SA01,Enterprise Accounts Department,3,OU19,Sales Center
+OU21,SA02,Public Sector Accounts Department,3,OU19,Sales Center
+OU22,SA03,Partnerships Department,3,OU19,Sales Center
+OU23,SA04,Sales Support Department,3,OU19,Sales Center
+OU24,DE,Delivery Center,2,OU01,Delivery Center
+OU25,DE01,Northern Region Delivery Department,3,OU24,Delivery Center
+OU26,DE02,Central Region Delivery Department,3,OU24,Delivery Center
+OU27,DE03,Southern Region Delivery Department,3,OU24,Delivery Center
+OU28,DE04,Warranty Department,3,OU24,Delivery Center
+OU29,CC,Customer Care Center,2,OU01,Customer Care Center
+OU30,CC01,Call Center Department,3,OU29,Customer Care Center
+OU31,CC02,Technical Support Department,3,OU29,Customer Care Center
+OU32,CC03,Service Quality Department,3,OU29,Customer Care Center
+OU33,FI,Finance Division,2,OU01,Finance Division
+OU34,FI01,Accounting Department,3,OU33,Finance Division
+OU35,FI02,Financial Planning Department,3,OU33,Finance Division
+OU36,FI03,Procurement Department,3,OU33,Finance Division
+OU37,HR,HR and Administration Division,2,OU01,HR and Administration Division
+OU38,HR01,Recruitment Department,3,OU37,HR and Administration Division
+OU39,HR02,Learning and Development Department,3,OU37,HR and Administration Division
+OU40,HR03,Administration Department,3,OU37,HR and Administration Division

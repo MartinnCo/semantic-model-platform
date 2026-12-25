@@ -1,0 +1,619 @@
+# Semantic model specification: HR management
+# Edit KPIs under metrics, then run: python scripts/check_model.py
+spec_version: "0.1"
+name: hr
+label: HR management
+version: 0.1.0
+environment: draft       # draft | published
+owner: HR department
+description: Headcount, movements, working time and training. Synthetic data, January 2024 to December 2026.
+
+# role: fact | dimension | history
+# fact_type: snapshot (taken periodically, never added up over time) | event | periodic (aggregated per period)
+datasets:
+  - name: fact_headcount
+    label: Month-end headcount
+    source: fact_headcount
+    role: fact
+    fact_type: snapshot
+    grain: One employee on one month-end reporting date
+    primary_key: [report_date, employee_code]
+    time_column: report_date
+    columns:
+      - {name: report_date, type: date, label: Reporting date}
+      - {name: employee_sk, type: integer, label: Employee version key, hidden: true}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: org_unit_id, type: string, label: Org unit key at the time, hidden: true}
+      - {name: current_org_unit_id, type: string, label: Current org unit key, hidden: true}
+      - {name: job_title_id, type: string, label: Job title key, hidden: true}
+      - {name: contract_type_id, type: string, label: Contract type key, hidden: true}
+      - {name: gender, type: string, label: Gender, sensitivity: personal, values: {MALE: Male, FEMALE: Female}}
+      - {name: age, type: integer, label: Age, additive: false, sensitivity: personal}
+      - {name: tenure_months, type: integer, label: Tenure (months), additive: false}
+
+  - name: fact_workforce_movement
+    label: Workforce movements
+    source: fact_workforce_movement
+    role: fact
+    fact_type: event
+    grain: 'One hire, departure or transfer'
+    primary_key: [movement_id]
+    time_column: effective_date
+    columns:
+      - {name: movement_id, type: string, label: Movement ID}
+      - {name: effective_date, type: date, label: Effective date}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: employee_sk, type: integer, label: Employee version key, hidden: true}
+      - {name: movement_type, type: string, label: Movement type, values: {HIRE: Hire, DEPARTURE: Departure, TRANSFER: Transfer}}
+      - {name: from_org_unit_id, type: string, label: Origin org unit key, hidden: true}
+      - {name: to_org_unit_id, type: string, label: Destination org unit key, hidden: true}
+      - {name: current_org_unit_id, type: string, label: Current org unit key, hidden: true}
+      - {name: reason, type: string, label: Reason}
+
+  - name: fact_attendance
+    label: Monthly attendance
+    source: fact_attendance
+    role: fact
+    fact_type: periodic
+    grain: One employee in one month
+    primary_key: [report_date, employee_code]
+    time_column: report_date
+    columns:
+      - {name: report_date, type: date, label: Reporting date}
+      - {name: employee_sk, type: integer, label: Employee version key, hidden: true}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: org_unit_id, type: string, label: Org unit key at the time, hidden: true}
+      - {name: current_org_unit_id, type: string, label: Current org unit key, hidden: true}
+      - {name: standard_workdays, type: integer, label: Standard workdays, additive: true}
+      - {name: actual_workdays, type: integer, label: Actual workdays, additive: true}
+      - {name: leave_days, type: integer, label: Leave days, additive: true}
+      - {name: absence_days, type: integer, label: Absence days, additive: true}
+      - {name: overtime_hours, type: decimal, label: Overtime hours, additive: true}
+
+  - name: fact_training
+    label: Training participation
+    source: fact_training
+    role: fact
+    fact_type: event
+    grain: One employee in one course
+    primary_key: [enrollment_id]
+    time_column: start_date
+    columns:
+      - {name: enrollment_id, type: string, label: Enrollment ID}
+      - {name: start_date, type: date, label: Start date}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: employee_sk, type: integer, label: Employee version key, hidden: true}
+      - {name: org_unit_id, type: string, label: Org unit key at the time, hidden: true}
+      - {name: current_org_unit_id, type: string, label: Current org unit key, hidden: true}
+      - {name: course_id, type: string, label: Course key, hidden: true}
+      - {name: status, type: string, label: Status, values: {COMPLETED: Completed, DROPPED: Dropped out}}
+      - {name: hours_attended, type: decimal, label: Hours attended, additive: true}
+      - {name: score, type: decimal, label: Score, additive: false}
+
+  - name: dim_employee
+    label: Employee
+    source: dim_employee
+    role: dimension
+    grain: One version of an employee profile
+    primary_key: [employee_sk]
+    business_key: [employee_code]
+    scd: {type: 2, valid_from: valid_from, valid_to: valid_to, current_flag: is_current}
+    columns:
+      - {name: employee_sk, type: integer, label: Employee version key, hidden: true}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: full_name, type: string, label: Full name, sensitivity: personal}
+      - {name: gender, type: string, label: Gender, sensitivity: personal, values: {MALE: Male, FEMALE: Female}}
+      - {name: birth_date, type: date, label: Date of birth, sensitivity: personal}
+      - {name: education_level, type: string, label: Education level}
+      - {name: hire_date, type: date, label: Hire date}
+      - {name: org_unit_id, type: string, label: Org unit key, hidden: true}
+      - {name: job_title_id, type: string, label: Job title key, hidden: true}
+      - {name: valid_from, type: date, label: Valid from, hidden: true}
+      - {name: valid_to, type: date, label: Valid to, hidden: true}
+      - {name: is_current, type: integer, label: Current version, hidden: true}
+
+  - name: dim_org_unit
+    label: Org unit
+    source: dim_org_unit
+    role: dimension
+    grain: One organizational unit
+    primary_key: [org_unit_id]
+    columns:
+      - {name: org_unit_id, type: string, label: Org unit key, hidden: true}
+      - {name: org_unit_code, type: string, label: Org unit code}
+      - {name: org_unit_name, type: string, label: Org unit name}
+      - {name: unit_level, type: integer, label: Org unit level, additive: false}
+      - {name: parent_org_unit_id, type: string, label: Parent org unit key, hidden: true}
+      - {name: center_name, type: string, label: Center}
+
+  - name: dim_job_title
+    label: Job title
+    source: dim_job_title
+    role: dimension
+    grain: One job title
+    primary_key: [job_title_id]
+    columns:
+      - {name: job_title_id, type: string, label: Job title key, hidden: true}
+      - {name: job_title_name, type: string, label: Job title}
+      - {name: grade_level, type: integer, label: Grade, additive: false}
+      - {name: is_manager, type: integer, label: Is manager}
+
+  - name: dim_contract_type
+    label: Contract type
+    source: dim_contract_type
+    role: dimension
+    grain: One contract type
+    primary_key: [contract_type_id]
+    columns:
+      - {name: contract_type_id, type: string, label: Contract type key, hidden: true}
+      - {name: contract_type_name, type: string, label: Contract type}
+      - {name: max_term_months, type: integer, label: Maximum term (months), additive: false}
+
+  - name: dim_course
+    label: Course
+    source: dim_course
+    role: dimension
+    grain: One training course
+    primary_key: [course_id]
+    columns:
+      - {name: course_id, type: string, label: Course key, hidden: true}
+      - {name: course_name, type: string, label: Course name}
+      - {name: course_group, type: string, label: Course group}
+      - {name: course_hours, type: integer, label: Course hours, additive: false}
+      - {name: delivery_mode, type: string, label: Delivery mode}
+
+  - name: dim_date
+    label: Date
+    source: dim_date
+    role: dimension
+    grain: One day
+    primary_key: [calendar_date]
+    columns:
+      - {name: calendar_date, type: date, label: Date}
+      - {name: year, type: integer, label: Year, additive: false}
+      - {name: quarter, type: integer, label: Quarter, additive: false}
+      - {name: month, type: integer, label: Month, additive: false}
+      - {name: year_month, type: string, label: Year and month}
+      - {name: weekday, type: string, label: Weekday}
+      - {name: weekday_number, type: integer, label: Weekday number, hidden: true}
+      - {name: is_holiday, type: integer, label: Is holiday}
+      - {name: is_workday, type: integer, label: Is workday}
+      - {name: is_month_end, type: integer, label: Is month end, hidden: true}
+
+  - name: position_history
+    label: Position history
+    source: position_history
+    role: history
+    grain: 'One position held, so an employee can have several rows'
+    primary_key: [history_id]
+    columns:
+      - {name: history_id, type: string, label: History ID}
+      - {name: employee_code, type: string, label: Employee code}
+      - {name: job_title_id, type: string, label: Job title key, hidden: true}
+      - {name: position_role, type: string, label: Position role}
+      - {name: from_date, type: date, label: From date}
+      - {name: to_date, type: date, label: To date}
+
+# Past months count for the org unit each employee is in now; the *_org_unit_then paths keep the unit at the time.
+# default: true is used unless a KPI names another path; role tells apart several paths to the same table
+relationships:
+  - {name: headcount_date, from: fact_headcount, from_columns: [report_date], to: dim_date, to_columns: [calendar_date], cardinality: many_to_one, default: true}
+  - {name: headcount_employee, from: fact_headcount, from_columns: [employee_sk], to: dim_employee, to_columns: [employee_sk], cardinality: many_to_one, default: true, scd_rule: surrogate_key}
+  - {name: headcount_org_unit, from: fact_headcount, from_columns: [current_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: true, role: Current org unit}
+  - {name: headcount_org_unit_then, from: fact_headcount, from_columns: [org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Org unit at the time}
+  - {name: headcount_job_title, from: fact_headcount, from_columns: [job_title_id], to: dim_job_title, to_columns: [job_title_id], cardinality: many_to_one, default: true}
+  - {name: headcount_contract_type, from: fact_headcount, from_columns: [contract_type_id], to: dim_contract_type, to_columns: [contract_type_id], cardinality: many_to_one, default: true}
+  - {name: movement_date, from: fact_workforce_movement, from_columns: [effective_date], to: dim_date, to_columns: [calendar_date], cardinality: many_to_one, default: true}
+  - {name: movement_employee, from: fact_workforce_movement, from_columns: [employee_sk], to: dim_employee, to_columns: [employee_sk], cardinality: many_to_one, default: true, scd_rule: surrogate_key}
+  - {name: movement_from_org_unit, from: fact_workforce_movement, from_columns: [from_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Origin org unit}
+  - {name: movement_to_org_unit, from: fact_workforce_movement, from_columns: [to_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Destination org unit}
+  - {name: movement_org_unit, from: fact_workforce_movement, from_columns: [current_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Current org unit}
+  - {name: attendance_date, from: fact_attendance, from_columns: [report_date], to: dim_date, to_columns: [calendar_date], cardinality: many_to_one, default: true}
+  - {name: attendance_employee, from: fact_attendance, from_columns: [employee_sk], to: dim_employee, to_columns: [employee_sk], cardinality: many_to_one, default: true, scd_rule: surrogate_key}
+  - {name: attendance_org_unit, from: fact_attendance, from_columns: [current_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: true, role: Current org unit}
+  - {name: attendance_org_unit_then, from: fact_attendance, from_columns: [org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Org unit at the time}
+  - {name: training_date, from: fact_training, from_columns: [start_date], to: dim_date, to_columns: [calendar_date], cardinality: many_to_one, default: true}
+  - {name: training_employee, from: fact_training, from_columns: [employee_sk], to: dim_employee, to_columns: [employee_sk], cardinality: many_to_one, default: true, scd_rule: surrogate_key}
+  - {name: training_org_unit, from: fact_training, from_columns: [current_org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: true, role: Current org unit}
+  - {name: training_org_unit_then, from: fact_training, from_columns: [org_unit_id], to: dim_org_unit, to_columns: [org_unit_id], cardinality: many_to_one, default: false, role: Org unit at the time}
+  - {name: training_course, from: fact_training, from_columns: [course_id], to: dim_course, to_columns: [course_id], cardinality: many_to_one, default: true}
+# fact_headcount is deliberately not joined to position_history: the many-to-many join turns 2,155 employees into 2,603 rows.
+
+# Dimensions shown to users and the chatbot
+# time_grain: the value comes from the date field of the KPI's own table, cut to a year, quarter or month
+dimensions:
+  - {name: center, label: Center, column: dim_org_unit.center_name, synonyms: [centre, division]}
+  - {name: org_unit, label: Org unit, column: dim_org_unit.org_unit_name, synonyms: [unit, department, team]}
+  - {name: job_title, label: Job title, column: dim_job_title.job_title_name, synonyms: [title, position]}
+  - {name: contract_type, label: Contract type, column: dim_contract_type.contract_type_name, synonyms: [contract]}
+  - {name: gender, label: Gender, column: dim_employee.gender, synonyms: [sex]}
+  - {name: education_level, label: Education level, column: dim_employee.education_level, synonyms: [education, degree]}
+  - {name: course_group, label: Course group, column: dim_course.course_group}
+  - {name: delivery_mode, label: Delivery mode, column: dim_course.delivery_mode, synonyms: [format]}
+  - {name: year, label: Year, column: dim_date.year, time_grain: year}
+  - {name: quarter, label: Quarter, column: dim_date.quarter, time_grain: quarter}
+  - {name: year_month, label: Month, column: dim_date.year_month, time_grain: month}
+
+hierarchies:
+  - {name: organization, label: Organization, levels: [center, org_unit]}
+  - {name: calendar, label: Calendar, levels: [year, quarter, year_month]}
+
+# type: simple  = agg on one column, narrowed by filter
+#       average_over_periods = average of one KPI across periods
+#       ratio   = numerator / denominator (empty when dividing by 0)
+#       derived = expression over other KPIs
+# time_behavior: end_of_period = use the last report date; within_period = aggregate every row in the period
+# hidden: true marks a helper KPI used by other KPIs, not shown
+# status: draft | reviewed | certified | deprecated. The chatbot only answers with reviewed and certified KPIs.
+metrics:
+  # ---- Workforce size ----
+  - name: headcount
+    label: Headcount
+    group: Workforce size
+    status: reviewed
+    description: Employees still working on the reporting date.
+    synonyms: [employees, staff, people who work here]
+    type: simple
+    dataset: fact_headcount
+    agg: count_distinct
+    column: employee_code
+    time_behavior: end_of_period
+    unit: people
+    dimensions: &size [center, org_unit, job_title, contract_type, gender, education_level, year, quarter, year_month]
+  - name: female_headcount
+    label: Female headcount
+    group: Workforce size
+    status: reviewed
+    description: Female employees still working on the reporting date.
+    synonyms: [female employees, women, female staff]
+    type: simple
+    dataset: fact_headcount
+    agg: count_distinct
+    column: employee_code
+    filter: fact_headcount.gender = 'FEMALE'
+    time_behavior: end_of_period
+    unit: people
+    dimensions: &size_no_gender [center, org_unit, job_title, contract_type, education_level, year, quarter, year_month]
+  - name: female_ratio
+    label: Female ratio
+    group: Workforce size
+    status: reviewed
+    description: Female headcount divided by headcount.
+    synonyms: [share of women, female share, female rate]
+    type: ratio
+    numerator: female_headcount
+    denominator: headcount
+    unit: "%"
+    dimensions: *size_no_gender
+  - name: average_age
+    label: Average age
+    group: Workforce size
+    status: reviewed
+    description: Average employee age on the reporting date.
+    type: simple
+    dataset: fact_headcount
+    agg: avg
+    column: age
+    time_behavior: end_of_period
+    unit: years
+    dimensions: *size
+  - name: average_tenure_years
+    label: Average tenure
+    group: Workforce size
+    status: reviewed
+    description: Average years of service on the reporting date.
+    synonyms: [tenure, seniority, years of service]
+    type: simple
+    dataset: fact_headcount
+    agg: avg
+    column: tenure_months
+    scale: 12              # divide by 12 to turn months into years
+    time_behavior: end_of_period
+    unit: years
+    dimensions: *size
+  - name: postgraduate_headcount
+    label: Postgraduate headcount
+    group: Workforce size
+    hidden: true
+    status: reviewed
+    description: 'Employees with a master''s degree or doctorate on the reporting date.'
+    type: simple
+    dataset: fact_headcount
+    agg: count_distinct
+    column: employee_code
+    filter: dim_employee.education_level IN ('Master', 'Doctorate')
+    time_behavior: end_of_period
+    unit: people
+    dimensions: &size_no_education [center, org_unit, job_title, contract_type, gender, year, quarter, year_month]
+  - name: postgraduate_ratio
+    label: Postgraduate ratio
+    group: Workforce size
+    status: reviewed
+    description: 'Employees with a master''s degree or doctorate divided by headcount.'
+    type: ratio
+    numerator: postgraduate_headcount
+    denominator: headcount
+    unit: "%"
+    dimensions: *size_no_education
+
+  # ---- Movements ----
+  - name: new_hires
+    label: New hires
+    group: Movements
+    status: reviewed
+    description: 'Hires in the period, counted for the org unit each person is in now.'
+    synonyms: [hires, hired, employees hired, people hired, employees were hired, recruits]
+    type: simple
+    dataset: fact_workforce_movement
+    agg: count
+    column: movement_id
+    filter: fact_workforce_movement.movement_type = 'HIRE'
+    time_behavior: within_period
+    use_relationships: [movement_org_unit]
+    unit: hires
+    dimensions: &movement [center, org_unit, gender, education_level, year, quarter, year_month]
+  - name: departures
+    label: Departures
+    group: Movements
+    status: reviewed
+    description: 'People who left in the period, counted for the org unit they left.'
+    synonyms: [leavers, people left, employees left, who left, people who left, employees who left, resignations, exits]
+    type: simple
+    dataset: fact_workforce_movement
+    agg: count
+    column: movement_id
+    filter: fact_workforce_movement.movement_type = 'DEPARTURE'
+    time_behavior: within_period
+    use_relationships: [movement_from_org_unit]
+    unit: people
+    dimensions: *movement
+  - name: transfers
+    label: Transfers
+    group: Movements
+    status: reviewed
+    description: 'Transfers in the period, counted for the origin org unit.'
+    synonyms: [internal moves, people who moved to another department]
+    type: simple
+    dataset: fact_workforce_movement
+    agg: count
+    column: movement_id
+    filter: fact_workforce_movement.movement_type = 'TRANSFER'
+    time_behavior: within_period
+    use_relationships: [movement_from_org_unit]
+    unit: transfers
+    dimensions: *movement
+  - name: net_growth
+    label: Net growth
+    group: Movements
+    status: reviewed
+    description: 'New hires minus departures. Transfers are excluded. Equals the headcount change of each current org unit.'
+    type: derived
+    expression: new_hires - departures
+    unit: people
+    dimensions: *movement
+  - name: average_headcount
+    label: Average headcount
+    group: Movements
+    hidden: true
+    status: reviewed
+    description: Average of month-end headcounts in the period.
+    type: average_over_periods
+    metric: headcount
+    period: month
+    unit: people
+    dimensions: *size
+  - name: turnover_rate
+    label: Turnover rate
+    group: Movements
+    status: reviewed
+    description: Departures in the period divided by average headcount in the period. Not annualized.
+    synonyms: [attrition, attrition rate]
+    type: ratio
+    numerator: departures
+    denominator: average_headcount
+    unit: "%"
+    dimensions: *movement
+  - name: first_year_departures
+    label: First-year departures
+    group: Movements
+    hidden: true
+    status: reviewed
+    description: Departures before completing 12 months.
+    type: simple
+    dataset: fact_workforce_movement
+    agg: count
+    column: movement_id
+    filter: fact_workforce_movement.movement_type = 'DEPARTURE' AND fact_workforce_movement.effective_date < dim_employee.hire_date + INTERVAL 12 MONTH
+    time_behavior: within_period
+    use_relationships: [movement_from_org_unit]
+    unit: people
+    dimensions: *movement
+  - name: first_year_departure_ratio
+    label: First-year departure ratio
+    group: Movements
+    status: reviewed
+    description: Departures before completing 12 months divided by all departures in the period.
+    type: ratio
+    numerator: first_year_departures
+    denominator: departures
+    unit: "%"
+    dimensions: *movement
+
+  # ---- Working time ----
+  - name: days_worked
+    label: Days worked
+    group: Working time
+    status: reviewed
+    description: Total actual workdays in the period.
+    synonyms: [workdays]
+    type: simple
+    dataset: fact_attendance
+    agg: sum
+    column: actual_workdays
+    time_behavior: within_period
+    unit: days
+    dimensions: *movement
+  - name: leave_days
+    label: Leave days
+    group: Working time
+    status: reviewed
+    description: Total leave days taken in the period.
+    type: simple
+    dataset: fact_attendance
+    agg: sum
+    column: leave_days
+    time_behavior: within_period
+    unit: days
+    dimensions: *movement
+  - name: average_monthly_overtime_hours
+    label: Average monthly overtime
+    group: Working time
+    status: reviewed
+    description: Average overtime hours per employee per month.
+    synonyms: [overtime]
+    type: simple
+    dataset: fact_attendance
+    agg: avg
+    column: overtime_hours
+    time_behavior: within_period
+    unit: hours
+    dimensions: *movement
+  - name: absence_days
+    label: Total absence days
+    group: Working time
+    hidden: true
+    status: reviewed
+    description: Total absence days in the period.
+    type: simple
+    dataset: fact_attendance
+    agg: sum
+    column: absence_days
+    time_behavior: within_period
+    unit: days
+    dimensions: *movement
+  - name: standard_workdays
+    label: Total standard workdays
+    group: Working time
+    hidden: true
+    status: reviewed
+    description: Total standard workdays in the period.
+    type: simple
+    dataset: fact_attendance
+    agg: sum
+    column: standard_workdays
+    time_behavior: within_period
+    unit: days
+    dimensions: *movement
+  - name: absence_rate
+    label: Absence rate
+    group: Working time
+    status: reviewed
+    description: Absence days divided by standard workdays. Leave days are not counted.
+    synonyms: [absenteeism]
+    type: ratio
+    numerator: absence_days
+    denominator: standard_workdays
+    unit: "%"
+    dimensions: *movement
+
+  # ---- Training ----
+  - name: training_enrollments
+    label: Training enrollments
+    group: Training
+    status: reviewed
+    description: Course enrollments starting in the period.
+    synonyms: [enrollments]
+    type: simple
+    dataset: fact_training
+    agg: count
+    column: enrollment_id
+    time_behavior: within_period
+    unit: enrollments
+    dimensions: &training [center, org_unit, gender, education_level, course_group, delivery_mode, year, quarter, year_month]
+  - name: employees_trained
+    label: Employees trained
+    group: Training
+    status: reviewed
+    description: Distinct employees who joined at least one course in the period.
+    synonyms: [employees were trained, people trained]
+    type: simple
+    dataset: fact_training
+    agg: count_distinct
+    column: employee_code
+    time_behavior: within_period
+    unit: people
+    dimensions: *training
+  - name: training_hours
+    label: Total training hours
+    group: Training
+    hidden: true
+    status: reviewed
+    description: Total hours attended in the period.
+    type: simple
+    dataset: fact_training
+    agg: sum
+    column: hours_attended
+    time_behavior: within_period
+    unit: hours
+    dimensions: *training
+  - name: average_training_hours
+    label: Average training hours
+    group: Training
+    status: reviewed
+    description: Total hours attended divided by average headcount in the period.
+    synonyms: [training hours, training hours per employee]
+    type: ratio
+    numerator: training_hours
+    denominator: average_headcount
+    unit: hours per person
+    dimensions: *movement
+  - name: training_completions
+    label: Completed enrollments
+    group: Training
+    hidden: true
+    status: reviewed
+    description: Training enrollments completed.
+    type: simple
+    dataset: fact_training
+    agg: count
+    column: enrollment_id
+    filter: fact_training.status = 'COMPLETED'
+    time_behavior: within_period
+    unit: enrollments
+    dimensions: *training
+  - name: training_completion_rate
+    label: Training completion rate
+    group: Training
+    status: reviewed
+    description: Completed enrollments divided by all enrollments.
+    synonyms: [completion rate]
+    type: ratio
+    numerator: training_completions
+    denominator: training_enrollments
+    unit: "%"
+    dimensions: *training
+
+dashboard:
+  - {type: kpi, metric: headcount}
+  - {type: kpi, metric: female_ratio}
+  - {type: kpi, metric: turnover_rate}
+  - {type: kpi, metric: average_training_hours}
+  - {type: line, title: Month-end headcount, metric: headcount, by: year_month, wide: true}
+  - {type: columns, title: New hires and departures, metric: new_hires, metric2: departures, by: year_month, wide: true}
+  - {type: bar, title: Turnover rate by center, metric: turnover_rate, by: center}
+  - {type: bar, title: Headcount by center, metric: headcount, by: center}
+
+# Expected results come from kpi_baseline.json, computed without this model
+questions:
+  - {text: "How many employees were there in 2026?", metric: headcount, period: "2026"}
+  - {text: "How many female employees were there in 2026?", metric: female_headcount, period: "2026"}
+  - {text: "What was the turnover rate in 2026?", metric: turnover_rate, period: "2026"}
+  - {text: "How many new hires were there in 2026?", metric: new_hires, period: "2026"}
+  - {text: "What was the average age in 2026?", metric: average_age, period: "2026"}
+  - {text: "What was the absence rate in 2026?", metric: absence_rate, period: "2026"}
+  - {text: "How many training hours per employee in 2026?", metric: average_training_hours, period: "2026"}
+  - {text: "How many employees were trained in 2026?", metric: employees_trained, period: "2026"}
+
+# Default access for the chatbot and dashboard
+security:
+  - {role: viewer, deny_sensitivity: [personal], allow_columns: [dim_employee.gender, fact_headcount.gender, fact_headcount.age], note: Aggregates only}

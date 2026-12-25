@@ -1,0 +1,25 @@
+{
+  "report_date": "2026-12-31",
+  "kpis": {
+    "headcount": 2155,
+    "female_headcount": 810,
+    "female_ratio": 0.3759,
+    "average_age": 31.9174,
+    "average_tenure_years": 5.2072,
+    "postgraduate_ratio": 0.2065,
+    "new_hires": 381,
+    "departures": 242,
+    "transfers": 110,
+    "net_growth": 139,
+    "turnover_rate": 0.1159,
+    "first_year_departure_ratio": 0.405,
+    "days_worked": 487039.0,
+    "leave_days": 25555.0,
+    "average_monthly_overtime_hours": 6.4386,
+    "absence_rate": 0.0118,
+    "training_enrollments": 2782,
+    "employees_trained": 1751,
+    "average_training_hours": 25.1029,
+    "training_completion_rate": 0.8749
+  }
+}

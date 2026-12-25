@@ -1,0 +1,21 @@
+﻿product_id,product_name,category,unit_cost,list_price
+PR01,Kettle,Kitchen,17.4,32
+PR02,Rice Cooker,Kitchen,35.99,58
+PR03,Knife Set,Kitchen,25.52,41
+PR04,Blender,Kitchen,32.52,47
+PR05,Frying Pan,Kitchen,14.05,26
+PR06,Desk Lamp,Home,13.55,24
+PR07,Floor Rug,Home,50.58,79
+PR08,Wall Clock,Home,11.99,19
+PR09,Throw Pillow,Home,9.47,14
+PR10,Storage Box,Home,6.93,11
+PR11,Headphones,Electronics,58.62,88
+PR12,Power Bank,Electronics,19.54,29
+PR13,Smart Plug,Electronics,11.39,17
+PR14,Bluetooth Speaker,Electronics,40.15,63
+PR15,Webcam,Electronics,25.56,45
+PR16,Water Bottle,Outdoor,8.36,13
+PR17,Backpack,Outdoor,29.28,54
+PR18,Camping Tent,Outdoor,88.15,129
+PR19,Folding Chair,Outdoor,20.74,34
+PR20,Headlamp,Outdoor,14.34,21

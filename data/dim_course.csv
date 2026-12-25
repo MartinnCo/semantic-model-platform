@@ -1,0 +1,23 @@
+﻿course_id,course_name,course_group,course_hours,delivery_mode
+CR01,Python Basics,Technical,24,Online
+CR02,Advanced SQL,Technical,24,Online
+CR03,Software Architecture,Technical,16,In person
+CR04,Cloud Computing,Technical,24,Online
+CR05,Test Automation,Technical,24,Online
+CR06,Data Analysis,Technical,40,Online
+CR07,Applied Machine Learning,Technical,40,In person
+CR08,Network Administration,Technical,40,Online
+CR09,Effective Communication,Soft skills,40,Online
+CR10,Presentation Skills,Soft skills,24,In person
+CR11,Time Management,Soft skills,40,Online
+CR12,Negotiation,Soft skills,8,In person
+CR13,Technical Writing,Soft skills,16,In person
+CR14,Teamwork,Soft skills,8,In person
+CR15,Project Management,Management,40,Online
+CR16,Team Leadership,Management,40,In person
+CR17,Risk Management,Management,8,In person
+CR18,Financial Management,Management,40,In person
+CR19,New Employee Onboarding,Mandatory,8,In person
+CR20,Information Security,Mandatory,8,Online
+CR21,Fire Safety,Mandatory,8,In person
+CR22,Code of Conduct,Mandatory,8,Online

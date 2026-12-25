@@ -1,0 +1,11 @@
+﻿job_title_id,job_title_name,grade_level,is_manager
+JT01,Associate,1,0
+JT02,Specialist,2,0
+JT03,Engineer,2,0
+JT04,Senior Specialist,3,0
+JT05,Senior Engineer,3,0
+JT06,Team Lead,4,0
+JT07,Deputy Department Head,5,1
+JT08,Department Head,6,1
+JT09,Deputy Center Director,7,1
+JT10,Center Director,8,1

@@ -1,0 +1,121 @@
+# Semantic model specification: Retail sales, the second sample. Data: samples/sales
+spec_version: "0.1"
+name: sales
+label: Retail sales
+version: 0.1.0
+environment: draft
+owner: Sales team
+description: Store sales, margins and targets. Synthetic data, January 2025 to December 2026.
+
+datasets:
+  - name: sales_lines
+    label: Sales lines
+    source: sales_lines
+    role: fact
+    fact_type: event
+    grain: One product on one order
+    primary_key: []
+    time_column: order_date
+    columns:
+      - {name: order_id, type: string, label: Order ID}
+      - {name: order_date, type: date, label: Order date}
+      - {name: store_id, type: string, label: Store key, hidden: true}
+      - {name: customer_id, type: string, label: Customer key, hidden: true}
+      - {name: product_id, type: string, label: Product key, hidden: true}
+      - {name: quantity, type: integer, label: Quantity}
+      - {name: unit_price, type: integer, label: Unit price, additive: false}
+      - {name: discount_rate, type: decimal, label: Discount rate, additive: false}
+      - {name: order_status, type: string, label: Order status}
+      - {name: net_amount, type: decimal, label: Net amount, expression: sales_lines.quantity * sales_lines.unit_price * (1 - sales_lines.discount_rate)}
+      - {name: cost_amount, type: decimal, label: Cost amount, expression: sales_lines.quantity * products.unit_cost}
+  - name: store_targets
+    label: Store targets
+    source: store_targets
+    role: fact
+    fact_type: periodic
+    grain: One store in one month
+    primary_key: [target_month, store_id]
+    time_column: target_month
+    columns:
+      - {name: target_month, type: date, label: Target month}
+      - {name: store_id, type: string, label: Store key, hidden: true}
+      - {name: target_amount, type: integer, label: Target amount}
+  - name: products
+    label: Products
+    source: products
+    role: dimension
+    grain: One product
+    primary_key: [product_id]
+    columns:
+      - {name: product_id, type: string, label: Product key, hidden: true}
+      - {name: product_name, type: string, label: Product}
+      - {name: category, type: string, label: Category}
+      - {name: unit_cost, type: decimal, label: Unit cost, additive: false}
+      - {name: list_price, type: integer, label: List price, additive: false}
+  - name: stores
+    label: Stores
+    source: stores
+    role: dimension
+    grain: One store
+    primary_key: [store_id]
+    columns:
+      - {name: store_id, type: string, label: Store key, hidden: true}
+      - {name: store_name, type: string, label: Store}
+      - {name: city, type: string, label: City}
+      - {name: region, type: string, label: Region}
+  - name: customers
+    label: Customers
+    source: customers
+    role: dimension
+    grain: One customer
+    primary_key: [customer_id]
+    columns:
+      - {name: customer_id, type: string, label: Customer ID}
+      - {name: segment, type: string, label: Segment}
+
+relationships:
+  - {name: sales_product, from: sales_lines, from_columns: [product_id], to: products, to_columns: [product_id], cardinality: many_to_one, default: true}
+  - {name: sales_store, from: sales_lines, from_columns: [store_id], to: stores, to_columns: [store_id], cardinality: many_to_one, default: true}
+  - {name: sales_customer, from: sales_lines, from_columns: [customer_id], to: customers, to_columns: [customer_id], cardinality: many_to_one, default: true}
+  - {name: target_store, from: store_targets, from_columns: [store_id], to: stores, to_columns: [store_id], cardinality: many_to_one, default: true}
+
+dimensions:
+  - {name: region, label: Region, column: stores.region, synonyms: [area]}
+  - {name: city, label: City, column: stores.city}
+  - {name: store, label: Store, column: stores.store_name, synonyms: [shop, branch]}
+  - {name: category, label: Category, column: products.category, synonyms: [product category]}
+  - {name: product, label: Product, column: products.product_name, synonyms: [item]}
+  - {name: segment, label: Customer segment, column: customers.segment, synonyms: [segment]}
+  - {name: order_status, label: Order status, column: sales_lines.order_status, synonyms: [status]}
+  - {name: year, label: Year, time_grain: year}
+  - {name: quarter, label: Quarter, time_grain: quarter}
+  - {name: month, label: Month, time_grain: month}
+
+# KPIs without a dimensions list can be broken down by every dimension their tables reach
+metrics:
+  - {name: revenue, label: Revenue, group: Sales, status: reviewed, type: simple, dataset: sales_lines, agg: sum, column: net_amount, filter: "sales_lines.order_status = 'Completed'", time_behavior: within_period, unit: USD, description: Net amount of completed sales after discounts., synonyms: [sales, turnover, money earned]}
+  - {name: orders, label: Orders, group: Sales, status: reviewed, type: simple, dataset: sales_lines, agg: count_distinct, column: order_id, filter: "sales_lines.order_status = 'Completed'", time_behavior: within_period, unit: orders, description: Distinct orders with at least one completed line., synonyms: [purchases]}
+  - {name: units_sold, label: Units sold, group: Sales, status: reviewed, type: simple, dataset: sales_lines, agg: sum, column: quantity, filter: "sales_lines.order_status = 'Completed'", time_behavior: within_period, unit: units, description: Quantity on completed lines., synonyms: [units, quantity, products sold, items sold]}
+  - {name: average_order_value, label: Average order value, group: Sales, status: reviewed, type: derived, expression: revenue / orders, unit: USD, description: Revenue divided by orders., synonyms: [aov, basket size]}
+  - {name: gross_profit, label: Gross profit, group: Profit, status: reviewed, type: derived, expression: revenue - cost_of_sales, unit: USD, description: Revenue minus the cost of the products sold.}
+  - {name: gross_margin, label: Gross margin, group: Profit, status: draft, type: ratio, numerator: gross_profit, denominator: revenue, unit: "%", description: Gross profit divided by revenue., synonyms: [margin]}
+  - {name: cost_of_sales, label: Cost of sales, group: Profit, status: reviewed, type: simple, dataset: sales_lines, agg: sum, column: cost_amount, filter: "sales_lines.order_status = 'Completed'", time_behavior: within_period, unit: USD, description: Quantity times unit cost on completed lines., synonyms: [cost]}
+  - {name: sales_target, label: Sales target, group: Targets, status: reviewed, type: simple, dataset: store_targets, agg: sum, column: target_amount, time_behavior: within_period, unit: USD, description: Monthly revenue targets set for each store., synonyms: [target]}
+  - {name: target_attainment, label: Target attainment, group: Targets, status: reviewed, type: ratio, numerator: revenue, denominator: sales_target, unit: "%", description: Revenue divided by the sales target., synonyms: [attainment]}
+  - {name: return_rate, label: Return rate, group: Sales, status: reviewed, type: ratio, numerator: returned_lines, denominator: all_lines, unit: "%", description: Returned lines divided by all lines., synonyms: [returns, products sent back]}
+  - {name: returned_lines, label: Returned lines, group: Sales, hidden: true, status: reviewed, type: simple, dataset: sales_lines, agg: count, column: order_id, filter: "sales_lines.order_status = 'Returned'", time_behavior: within_period, unit: lines, description: Lines sent back by the customer.}
+  - {name: all_lines, label: All lines, group: Sales, hidden: true, status: reviewed, type: simple, dataset: sales_lines, agg: count, column: order_id, time_behavior: within_period, unit: lines, description: Every line sold.}
+
+dashboard:
+  - {type: kpi, metric: revenue}
+  - {type: kpi, metric: orders}
+  - {type: kpi, metric: gross_margin}
+  - {type: kpi, metric: target_attainment}
+  - {type: line, metric: revenue, by: month, wide: true}
+  - {type: bar, metric: revenue, by: category}
+  - {type: bar, metric: target_attainment, by: store}
+
+questions:
+  - {text: "What was the revenue in 2026?", metric: revenue, period: "2026"}
+  - {text: "How many orders were there in 2026?", metric: orders, period: "2026"}
+  - {text: "What was the target attainment in 2026?", metric: target_attainment, period: "2026"}
