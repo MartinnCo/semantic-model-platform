@@ -19,6 +19,13 @@ The browser opens at `http://127.0.0.1:5050`. Models and tables are kept in one 
 
 **Connect PostgreSQL:** copy `.env.example` to `.env`, write the password after `STUDIO_DB_PASSWORD=` and restart. In the Studio open Data, choose PostgreSQL, and enter server, database and user. Use a database user that may only read. The Studio copies the chosen tables (up to 2,000,000 rows each); "Update data" reads them again and warns before anything breaks.
 
+**Try it with the HR sample:** the first command copies the HR files into the empty database `semantic_model_platform`. With the Studio running, the second one reads them back, compares the 20 KPIs with `kpi_baseline.json` and adds the model "HR management (PostgreSQL)" (Node.js is needed). To run the second command again without replacing that model, leave out `--save`.
+
+```
+python scripts/load_postgres.py
+node tests/postgres_check.js --save
+```
+
 **Chatbot (optional):** install the language model once, then restart the Studio. It takes about 0.2 GB of disk, runs on the processor and needs no graphics card.
 
 ```
@@ -88,7 +95,7 @@ KPIs are computed in the browser. The backend stores models and reads databases.
 | fastembed and ONNX Runtime (Apache 2.0, MIT) | Run the language model, optional | Your computer | None sent out |
 | Google Fonts | Loads Inter, Noto Serif Display and JetBrains Mono. System fonts take over when offline | External call from the browser | A normal web request (IP address, browser), no model data |
 | Python 3.10+ | Scripts that make the sample data and build the page | Your computer | None sent out |
-| PyYAML 6 (MIT) | Reads the model files in `scripts/check_model.py` and `ui/build.py` | Your computer | None sent out |
+| PyYAML 6 (MIT) | Reads the model files in `scripts/check_model.py`, `scripts/load_postgres.py` and `ui/build.py` | Your computer | None sent out |
 | DuckDB 2 (MIT) | Checks the engine's answers, in tests only | Your computer | None sent out |
 | Node.js 22 (MIT) | Runs the engine outside the browser, in tests only | Your computer | None sent out |
 
