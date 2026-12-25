@@ -21,7 +21,7 @@ def data_folder():
     return Path(base) / "SemanticStudio" if base else Path.home() / ".local/share/semantic-studio"
 
 
-def create_app(folder=None, hosts=("127.0.0.1", "localhost")):
+def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
     folder = folder or data_folder()
@@ -61,7 +61,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost")):
 
     @app.get("/api/health")
     def health():
-        return jsonify(ok=True, connectors=["postgresql"], assistant=assistant.installed())
+        return jsonify(ok=True, connectors=["postgresql"], assistant=assistant.installed(), mcp=mcp)
 
     def check(kind):
         if kind not in KINDS:
