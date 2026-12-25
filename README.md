@@ -129,7 +129,7 @@ python ui/build.py
 
 ## Next
 
-An online trial (GitHub Pages for the front end, PythonAnywhere for the API). Before that: rules that hide rows and small groups, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
+An online trial (GitHub Pages for the front end, PythonAnywhere for the API). [docs/production-spec.md](docs/production-spec.md) holds the proposed requirements, an MCP test checklist and the roadmap. Before that: rules that hide rows and small groups, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
 
 ## Third-party software and services
 
