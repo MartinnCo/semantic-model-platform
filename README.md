@@ -36,7 +36,7 @@ python -m api.assistant
 python tests/assistant_eval.py
 ```
 
-Measured on a Windows laptop on 2026-12-25 with 80 English and Vietnamese questions: 42 answered with the right KPI, 32 asked back with the right KPI among the choices, 6 asked back without it, 0 wrong. The margin was set on these questions, so expect some wrong picks on new ones.
+Measured on a Windows laptop on 2026-12-25 with 80 English and Vietnamese questions: 43 answered with the right KPI, 32 asked back with the right KPI among the choices, 5 asked back without it (3 of those have no matching KPI), 0 wrong. The margin and some synonyms were set on these questions, so expect some wrong picks on new ones.
 
 The model only finds which KPI and dimension a question means, in English or Vietnamese. When it is not sure, the Studio asks. The engine computes every number. Without the model, questions are matched by words.
 
