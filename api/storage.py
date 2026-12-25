@@ -38,6 +38,8 @@ class Storage:
             for kind in KINDS:
                 db.execute(f"CREATE TABLE IF NOT EXISTS {kind} (id TEXT PRIMARY KEY, body BLOB NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
             db.execute("CREATE TABLE IF NOT EXISTS approvals (model TEXT, definition TEXT, PRIMARY KEY (model, definition))")
+            # What is not open to everyone, see Accounts.closed. scope is the id of the model for dashboards and charts, and of the data for tables and fields
+            db.execute("CREATE TABLE IF NOT EXISTS access (kind TEXT, scope TEXT, item TEXT, who TEXT COLLATE NOCASE, PRIMARY KEY (kind, scope, item, who))")
 
     def _open(self):
         return sqlite3.connect(self.file, timeout=10)
@@ -65,10 +67,11 @@ class Storage:
         if not self._run("tables", "INSERT INTO {} (id, body) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id", (key, body)):
             raise Refused("This table is already stored")
 
-    def put_model(self, key, doc, replaces=None, approver=True):
+    def put_model(self, key, doc, replaces=None, approver=True, closed=()):
         """Save a model. Returns the KPIs that went back to draft, because their definition was never confirmed by an approver.
 
         replaces: the "rev" values the browser last saw or tried to save. Anything else stored means that someone else saved in between.
+        closed: what the person saving has no access to. They got the table without it, so new contents from them would destroy it.
         """
         with closing(self._open()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -76,6 +79,14 @@ class Storage:
             old = json.loads(row[0]) if row else {}
             if replaces is not None and old.get("rev", "") not in replaces:
                 raise Refused("Someone else changed this model after you opened it, so your last changes are not saved" if row else "Someone else deleted this model, so your last changes are not saved")
+            before = {d.get("name"): d.get("data") for d in old.get("model", {}).get("datasets", [])}
+            renewed = [(d["data"], was) for d in doc["model"].get("datasets", []) if d.get("data") and (was := before.get(d.get("name"))) and was != d["data"]]
+            if any(scope == was for _, was in renewed for kind, scope, _ in closed if kind in ("table", "field")):
+                raise Refused("You do not have access to all of this table, so you cannot replace its data. Your last changes are not saved")
+            inherit = "INSERT INTO access SELECT kind, ?1, item, who FROM access a WHERE scope = ?2 AND kind IN ({}) AND NOT EXISTS (SELECT 1 FROM access b WHERE b.kind = a.kind AND b.scope = ?1 AND b.item = a.item)"
+            db.executemany(inherit.format("'table', 'field'"), renewed)
+            if not row and doc.get("copyOf"):
+                db.execute(inherit.format("'dashboard', 'chart'"), (key, str(doc["copyOf"])))
             drafted = []
             if not approver:
                 doc["versions"] = old.get("versions", [])
@@ -97,6 +108,7 @@ class Storage:
                 raise Refused("This model is published, so only an approver can delete it")
             db.execute("DELETE FROM models WHERE id = ?", (key,))
             db.execute("DELETE FROM approvals WHERE model = ?", (key,))
+            db.execute("DELETE FROM access WHERE scope = ? AND kind IN ('dashboard', 'chart')", (key,))
 
     def drop_table(self, key):
         """Only a table no model uses. A new one stays for a day, because the model that uses it may not be saved yet."""

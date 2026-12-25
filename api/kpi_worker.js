@@ -1,4 +1,4 @@
-// Computes KPIs of published models for api/mcp_server.py with the Studio's own engine, one JSON message per line.
+// Computes KPIs for api/gate.py with the Studio's own engine, one JSON message per line.
 const fs=require('fs'),ui=`${__dirname}/../ui`;
 globalThis.document={querySelector:()=>null}; // data.js looks for the server's meta tag
 eval(['engine','data'].map(f=>fs.readFileSync(`${ui}/src/${f}.js`,'utf8')).join('\n')+';Object.assign(globalThis,{Engine,unpack})');
@@ -9,7 +9,10 @@ const open=new Map,samples={}; // open: the models used last, most recent at the
 async function load({id,key,model,tables}){for(const k of ['metrics','dimensions','relationships','datasets'])model[k]??=[];const T={};
  for(const d of model.datasets){if(tables[d.data])T[d.name]=(await unpack(tables[d.data])).table;else if(d.data?.startsWith('sample:')){const [,s,table]=d.data.split(':');
    samples[s]??=await unpack(JSON.parse(fs.readFileSync(`${ui}/index.html`,'utf8').match(/<script[^>]*id="?data"?[^>]*>([\s\S]*?)<\/script>/)[1]).samples[s].data);T[d.name]=samples[s][table]}}
- open.delete(id);open.set(id,{key,M:model,T,E:Engine.open(model,n=>T[n]),values:{}});while(open.size>KEEP)open.delete(open.keys().next().value);return true}
+ open.delete(id);open.set(id,{key,M:model,T,seen:new Map});while(open.size>KEEP)open.delete(open.keys().next().value);return true}
+
+// The model as people with this access see it. Those with the same access share it, and nobody else does
+function opened(id,key,closed){const x=open.get(id);if(x?.key!==key)return null;open.delete(id);open.set(id,x);const as=closed.join('|');let v=x.seen.get(as);if(!v){v={M:x.M,T:x.T,E:Engine.open(x.M,n=>x.T[n],new Set,new Set(closed)),values:{}};x.seen.set(as,v);if(x.seen.size>8)x.seen.delete(x.seen.keys().next().value)}return v}
 
 const dimOf=(x,n)=>x.M.dimensions.find(d=>d.name===n),fieldOf=(x,k)=>{const [t,c]=k.split('.');return x.M.datasets.find(d=>d.name===t)?.columns.find(f=>f.name===c)};
 // Every value of a dimension with its label. E.dimValues stops at 500 values, but a filter must be checked against all of them.
@@ -39,6 +42,14 @@ function query(x,{metric,period,by,filters}){const m=metricOf(x,metric),dims=dim
  const rows=[...found].map(([k,v])=>({key:k,label:label(k),value:number(m,v)})).sort(split.time_grain?(a,b)=>a.key<b.key?-1:1:(a,b)=>(b.value??-Infinity)-(a.value??-Infinity));
  return {...out,by:split.name,rows:rows.slice(0,ROWS),row_count:rows.length,truncated:rows.length>ROWS,sql:x.E.sql(m,q)}}
 
-const JOBS={describe,query};let queue=Promise.resolve();
-require('readline').createInterface({input:process.stdin}).on('line',line=>{queue=queue.then(async()=>{let out;try{const r=JSON.parse(line);if(r.job==='load')out={result:await load(r)};else{const x=open.get(r.id);if(x?.key!==r.key)out={load:true};else{open.delete(r.id);open.set(r.id,x);out={result:JOBS[r.job](x,r.args)}}}}
+// For the screens of people who only view. A dimension that is closed or points at single people has no values and splits nothing
+const SINGLE='has values that belong to single people, so KPIs are not split by it';
+function view(x){const values={},reach={},single=new Set;for(const d of x.M.dimensions)if(!d.time_grain){values[d.name]=x.E.dimValues(d.name);if(values[d.name]&&identifies(x,d)){values[d.name]=null;single.add(d)}else if(!values[d.name]&&!x.E.attempt(()=>x.E.tree(d.column,d.column.split('.')[0]))&&identifies(x,d))single.add(d)}
+ for(const m of x.M.metrics){const no={};for(const d of x.M.dimensions){const e=single.has(d)?{message:`${d.label} ${SINGLE}`}:x.E.reach(m,d.name);if(e)no[d.name]=e.message}reach[m.name]=no}
+ return {extent:x.E.extent(),values,reach}}
+function answer(x,{queries}){return queries.map(({metric,by,filters,period})=>{try{const m=x.M.metrics.find(m=>m.name===metric)||refuse('This KPI does not exist');for(const n of [by,...(filters||[]).map(f=>f.dim)]){const d=n&&dimOf(x,n);if(d&&identifies(x,d))refuse(`${d.label} ${SINGLE}`)}
+ const q={by:by||null,filters:filters||[],period};return {rows:[...x.E.query(m,q)],sql:x.E.sql(m,q)}}catch(e){if(e instanceof Refusal||e instanceof Engine.QueryError)return {error:e.message};throw e}})}
+
+const JOBS={describe,query,view,answer};let queue=Promise.resolve();
+require('readline').createInterface({input:process.stdin}).on('line',line=>{queue=queue.then(async()=>{let out;try{const r=JSON.parse(line);if(r.job==='load')out={result:await load(r)};else{const x=opened(r.id,r.key,r.closed);out=x?{result:JOBS[r.job](x,r.args)}:{load:true}}}
  catch(e){const known=e instanceof Refusal||e instanceof Engine.QueryError;if(!known)console.error(e);out=known?{refused:e.message}:{failed:true}}process.stdout.write(JSON.stringify(out)+'\n')})});
