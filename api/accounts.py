@@ -1,4 +1,4 @@
-"""People who can sign in, their roles and their sessions, in the same SQLite file as the models."""
+"""People who can sign in, their roles, groups and sessions, and what is closed to whom, in the same SQLite file as the models."""
 import hashlib
 import secrets
 import sqlite3
@@ -11,6 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 # view: read every model.  edit: change drafts and read databases.  approve: review KPIs, publish, delete published models.  people: manage accounts.
 ROLES = {"viewer": ("view",), "designer": ("view", "edit"), "approver": ("view", "edit", "approve"), "admin": ("view", "edit", "approve", "people")}
 SESSION_SECONDS = 7 * 24 * 3600
+KINDS = ("dashboard", "chart", "table", "field")
 MIN_PASSWORD, MAX_PASSWORD = 10, 200
 TRIES, WAIT_SECONDS = 5, 15 * 60
 NOBODY = generate_password_hash(secrets.token_hex())  # checked for unknown names, so both answers take the same time
@@ -40,12 +41,22 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def clean_name(name):
+    name = name.strip() if isinstance(name, str) else ""
+    if not 1 <= len(name) <= 60 or not name.isprintable() or "/" in name:
+        raise AccountError("The name needs 1 to 60 characters, without a slash")
+    return name
+
+
 class Accounts:
     def __init__(self, file):
         self.file = file
         self.failed = {}  # shortcut: counted per process and lost on restart, move to SQLite when several processes serve the Studio
         self._run("CREATE TABLE IF NOT EXISTS people (name TEXT PRIMARY KEY COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL)")
         self._run("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, expires REAL NOT NULL)")
+        # AUTOINCREMENT: the number of a removed group is never used again, so a new group cannot inherit its access
+        self._run("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+        self._run("CREATE TABLE IF NOT EXISTS members (grp INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY (grp, name))")
 
     def _run(self, *steps):
         """Run statements in one transaction. Returns the rows of the last one, or how many it changed."""
@@ -63,9 +74,7 @@ class Accounts:
 
     def add(self, name, password, role, first=False):
         """With first, only works while nobody has an account."""
-        name = name.strip() if isinstance(name, str) else ""
-        if not 1 <= len(name) <= 60 or not name.isprintable() or "/" in name:
-            raise AccountError("The name needs 1 to 60 characters, without a slash")
+        name = clean_name(name)
         rule = " WHERE NOT EXISTS (SELECT 1 FROM people)" if first else " WHERE true"
         if not self._run((f"INSERT INTO people (name, password, role) SELECT ?, ?, ?{rule} ON CONFLICT DO NOTHING", name, hashed(password), role_name(role))):
             raise AccountError("The first account already exists. Reload the page and sign in" if first else f"{name} already has an account", 409)
@@ -88,7 +97,59 @@ class Accounts:
 
     def remove(self, name):
         self._keep_an_admin("DELETE FROM people WHERE name = ?", name)
-        self._run(("DELETE FROM sessions WHERE name = ?", name))
+        self._run(("DELETE FROM sessions WHERE name = ?", name), ("DELETE FROM members WHERE name = ?", name), ("DELETE FROM access WHERE who = 'user:' || ?", name))
+
+    def groups(self):
+        found = {i: {"id": i, "name": n, "people": []} for i, n in self._run("SELECT id, name FROM groups ORDER BY name")}
+        for i, name in self._run("SELECT grp, name FROM members ORDER BY name"):
+            if i in found:
+                found[i]["people"].append(name)
+        return list(found.values())
+
+    def save_group(self, group, name, people):
+        """group None makes a new one."""
+        name, known = clean_name(name), {p["name"] for p in self.all()}
+        if not isinstance(people, list) or not all(isinstance(p, str) and p in known for p in people):
+            raise AccountError("Someone in this group has no account any more. Open it again")
+        try:
+            if group is None:
+                self._run(("INSERT INTO groups (name) VALUES (?)", name), *[("INSERT INTO members SELECT max(id), ? FROM groups", p) for p in set(people)])
+            else:
+                found = self._run(("DELETE FROM members WHERE grp = ?", group), *[("INSERT INTO members VALUES (?, ?)", group, p) for p in set(people)], ("UPDATE groups SET name = ? WHERE id = ?", name, group))
+                if not found:
+                    self.remove_group(group)
+                    raise AccountError("This group does not exist", 404)
+        except sqlite3.IntegrityError:
+            raise AccountError(f"There is already a group called {name}", 409) from None
+
+    def remove_group(self, group):
+        """What was open to this group only is then closed to everyone but admins."""
+        self._run(("DELETE FROM members WHERE grp = ?", group), ("DELETE FROM access WHERE who = 'group:' || ?", group), ("DELETE FROM groups WHERE id = ?", group))
+
+    def access(self):
+        """Everything that is not open to everyone, with who has access: "user:Ada" or "group:3"."""
+        found = {}
+        for kind, scope, item, who in self._run("SELECT kind, scope, item, who FROM access"):
+            found.setdefault((kind, scope, item), []).extend([who] if who else [])
+        return [{"kind": k, "scope": s, "item": i, "who": sorted(w)} for (k, s, i), w in found.items()]
+
+    def set_access(self, kind, scopes, item, who):
+        """who: the only people and groups with access, besides admins. None opens it to everyone."""
+        if kind not in KINDS or not isinstance(item, str) or not isinstance(scopes, list) or not scopes or not all(isinstance(s, str) and s for s in scopes):
+            raise AccountError("Choose a dashboard, chart, table or field")
+        known = {f"user:{p['name']}" for p in self.all()} | {f"group:{g['id']}" for g in self.groups()}
+        if who is not None and (not isinstance(who, list) or not all(isinstance(w, str) and w in known for w in who)):
+            raise AccountError("Someone on this list no longer exists. Open it again")
+        # The empty row keeps it closed, even after everyone on the list is removed
+        rows = [] if who is None else ["", *set(who)]
+        self._run(*[("DELETE FROM access WHERE kind = ? AND scope = ? AND item = ?", kind, s, item) for s in scopes], *[("INSERT INTO access VALUES (?, ?, ?, ?)", kind, s, item, w) for s in set(scopes) for w in rows])
+
+    def closed(self, person):
+        """{(kind, scope, item)} this person has no access to. Admins have access to everything, nobody (None) only to what is open to everyone."""
+        if person and "people" in person["can"]:
+            return set()
+        name = person["name"] if person else ""
+        return set(self._run(("SELECT kind, scope, item FROM access EXCEPT SELECT kind, scope, item FROM access WHERE who = 'user:' || ? OR who IN (SELECT 'group:' || grp FROM members WHERE name = ?)", name, name)))
 
     def check(self, name, password, address):
         """The stored name when the password is right."""

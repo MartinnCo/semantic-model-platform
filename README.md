@@ -21,16 +21,28 @@ The browser opens at `http://127.0.0.1:5050`. The first time, create your accoun
 
 | Role | May do |
 |---|---|
-| Viewer | See models, dashboards, KPIs and answers |
+| Viewer | See dashboards, KPIs and answers. Never rows of data |
 | Designer | Also change drafts and read databases |
 | Approver | Also review and certify KPIs, publish versions, delete published models |
-| Admin | Also manage people |
+| Admin | Also manage people, groups and access. Sees everything |
 
 - The server checks every right, not only the screen. When a designer changes the calculation of a reviewed KPI, that KPI and those built on it go back to draft until an approver reviews them. Changing a join or a calculated field does not do this yet.
 - If two people change the same model, the second save is refused with a message, so nobody overwrites the other.
 - A session lasts 7 days. A new password signs the person out everywhere. After 5 wrong passwords, that name has to wait 15 minutes.
 - Forgot a password: an admin sets a new one. If no admin can sign in, run `python run.py --set-password NAME` on the computer that runs the Studio.
-- **Roles do not hide data.** Everyone who signs in, viewers too, can download the full tables of every model, because the browser computes the KPIs. Use synthetic data only until rules for columns and rows run on the server.
+- For viewers, the server computes every number (Node.js 18 or later is needed). Designers and approvers get the tables they may read, because their browser computes the draft while they edit it.
+
+**Groups and access:** an admin opens Governance > Access to make groups of people and to choose who has access to a dashboard, a chart, a table or a field. Everything is open to all people with an account until it is limited.
+
+| Limited | Effect |
+|---|---|
+| Dashboard or chart | Left out for viewers without access. People who can edit models see all of them. The numbers stay available through the KPI and Ask, so limit the table or field to protect those |
+| Table or field | Closed to everyone else but admins, on dashboards, in KPIs, Ask and MCP. A KPI, dimension or filter that reads it is refused, never computed without it. Designers get the table without the field, and cannot replace the contents of that table |
+
+- A rule belongs to the data. It also holds in every other model that uses the same data, and for new contents of the table. A dashboard rule is copied along with its model.
+- The same field is often stored in several tables. The Studio offers to limit them together.
+- Joins may still use a closed key for viewers and MCP. Designers without access to a key lose the KPIs that need that join.
+- **Not covered yet:** rows (a manager who sees only their own unit) and small groups. A viewer can still filter down to one person's figures. A designer who may read a database can also reach a closed table there through another view or name, so give the database user of the Studio only what designers may see.
 
 To add a role, add a line to `ROLES` in `api/accounts.py` and in `ui/src/account.js`.
 
@@ -72,18 +84,21 @@ If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a 
 
 The AI always reads the latest published version, never the draft, and only reviewed or certified KPIs. It gets totals, not rows. It cannot split or filter by a personal field with more than 20 values, such as names. Small groups are not hidden yet. AI services in the cloud, such as ChatGPT or Claude on the web, cannot reach this address until the Studio is online with a login.
 
+Nobody signs in to the MCP server, so tables and fields that are limited to some people are refused there for everyone.
+
 **Safety:** both servers answer this computer only. The Studio asks for a login, the MCP server does not: any program on this computer can read the totals of published models. Do not put them online as they are.
 
 | Folder or file | Job |
 |---|---|
 | `run.py` | Starts the server and opens the browser |
 | `api/app.py` | Flask routes: storage, sources, and the page itself |
-| `api/accounts.py` | People, roles, passwords (stored as scrypt hashes) and sessions |
+| `api/accounts.py` | People, roles, groups, access rules, passwords (stored as scrypt hashes) and sessions |
+| `api/gate.py` | What one person may get: the KPI engine for viewers and MCP, and models without closed parts |
 | `api/storage.py` | SQLite file with models and tables, and which KPIs an approver confirmed |
 | `api/postgres.py` | Lists and reads PostgreSQL tables, read-only |
 | `api/assistant.py` | Finds the KPI a question means, with a Hugging Face model |
 | `api/mcp_server.py` | MCP server: serves published models to other AI tools |
-| `api/kpi_worker.js` | Runs the Studio's engine in Node.js for the MCP server |
+| `api/kpi_worker.js` | Runs the Studio's engine in Node.js for viewers and the MCP server |
 | `api/packing.py` | Table format shared with the browser |
 
 ## Open it without a server
@@ -107,17 +122,18 @@ python ui/build.py
 | `data.js` | Reads CSV and Excel, detects types, stores tables |
 | `database.js` | PostgreSQL screens, used with the local server |
 | `account.js` | Sign in, rights on screen, people |
+| `access.js` | Groups, and who has access to what |
 | `core.js` | Open model, undo, checks, suggestions, impact, import and export |
 | `visuals.js`, `screens.js`, `dialogs.js`, `app.js` | Charts, screens, forms, events |
 | `assistant.js` | Ask: understands a question, one conversation per model |
 
 ## Next
 
-An online trial (GitHub Pages for the front end, PythonAnywhere for the API). [docs/production-spec.md](docs/production-spec.md) holds the proposed requirements, an MCP test checklist and the roadmap. Before that: rules that hide columns and rows on the server, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
+An online trial (GitHub Pages for the front end, PythonAnywhere for the API). [docs/production-spec.md](docs/production-spec.md) holds the proposed requirements, an MCP test checklist and the roadmap. Before that: rules that hide rows and small groups, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
 
 ## Third-party software and services
 
-KPIs are computed in the browser. The backend stores models and reads databases. For the MCP server, it runs the same engine in Node.js.
+KPIs are computed in the browser of people who build models. The backend stores models and reads databases. For viewers and the MCP server, it runs the same engine in Node.js.
 
 **In use now**
 
