@@ -182,7 +182,7 @@ label.dt{display:none}@media(max-width:760px){label.dt{display:grid}.trang h1.kh
 @media(max-width:760px){.mach{grid-template-columns:minmax(0,1fr)!important}.mach .nut{width:168px}#pub{display:none}.brand{min-width:0;overflow:hidden}.brand b{font-size:13px;white-space:nowrap}.brand small{display:block;white-space:nowrap}}
 .the.luat{padding:0}.the.dai{padding:20px 0}.the-noi{justify-content:start}.mach.tren{align-items:start}
 .phu-menu{padding-inline:max(18px,calc((100% - 1320px)/2 + 18px))}.luat .cum{padding-left:38px}
-@media(max-width:760px){.tua{display:none}.brand{justify-content:flex-start}.top .gat{min-height:30px}.phu-menu{display:grid;grid-template-columns:repeat(5,auto);padding:0 2px}.phu-menu button{padding:0 4px;font-size:13px}.luat .cum{padding-left:0}}
+@media(max-width:760px){.tua{display:none}.brand{justify-content:flex-start}.top .gat{min-height:30px}.phu-menu{padding:0 2px;gap:0}.phu-menu button{padding:0 9px;font-size:13px}.luat .cum{padding-left:0}}
 
 /* logo: the owner's artwork, original colours */
 .logo{display:block;overflow:visible}.logo-fill{fill:url(#logo-dark)}.logo-line{stroke:url(#logo-dark)}[data-theme=light] .logo-fill{fill:url(#logo-light)}[data-theme=light] .logo-line{stroke:url(#logo-light)}
@@ -203,14 +203,14 @@ body:has(.mo-dau) .top{border-color:transparent}
 /* sources */
 .sources{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px}.source{display:grid;gap:16px;align-content:start}.source h2{overflow-wrap:anywhere}.source .vt{color:var(--nhan);border-color:var(--nhan-ke)}.source dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}.source dt{font-size:12.5px;color:var(--chu-2)}.source dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .connectors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.connectors button{justify-content:flex-start;gap:14px;min-height:64px;text-align:left;white-space:normal;border-color:var(--ke-2);background:var(--mat);line-height:1.35}.connectors svg{color:var(--nhan)}.connectors small{display:block;font-weight:400}
-@media(max-width:980px){.connectors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.phu-menu:has(>:nth-child(2):last-child){grid-template-columns:1fr 1fr}.connectors button{padding:0 12px;gap:10px}}
+@media(max-width:980px){.connectors{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.phu-menu:has(>:nth-child(2):last-child){display:grid;grid-template-columns:1fr 1fr}.connectors button{padding:0 12px;gap:10px}}
 
 /* models, wizards and editing */
 .brand{display:flex;align-items:center}.dau-logo{min-height:0;padding:0;border:0}.doi-mo{min-height:0;padding:0;border:0;gap:4px;font-size:12.5px;line-height:1.4;font-weight:400;color:var(--chu-2);max-width:210px;justify-content:flex-start;position:relative}.doi-mo::after{content:"";position:absolute;inset:-4px -8px -10px}.doi-mo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.doi-mo svg{width:14px;height:14px;flex:none}.brand>span{display:grid;justify-items:start}
 .the.dang-mo{background:linear-gradient(180deg,var(--mat-2),var(--mat)) padding-box,linear-gradient(135deg,var(--sang-1),var(--nhan-ke) 60%,var(--sang-1)) border-box}
 .moi{display:grid;place-content:center;justify-items:center;text-align:center;gap:8px;min-height:220px;white-space:normal;font-weight:400}.moi b{font:500 20px/1.3 var(--serif)}.moi svg,.rong>svg{color:var(--nhan)}.moi .phu{max-width:34ch}
 .rong{display:grid;justify-items:start;gap:12px;padding:32px}.rong p{max-width:60ch}
-input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--sang-1);flex:none}input[type=file]{padding:8px}select[multiple]{background-image:none;padding:6px;min-height:0}select[multiple] option{padding:5px 6px;border-radius:4px}
+input:is([type=checkbox],[type=radio]){width:18px;height:18px;min-height:0;padding:0;accent-color:var(--sang-1);flex:none}input[type=file]{padding:8px}select[multiple]{background-image:none;padding:6px;min-height:0}select[multiple] option{padding:5px 6px;border-radius:4px}
 hr{border:0;border-top:1px solid var(--ke);margin:0;width:100%}dialog .ds .dang svg{color:var(--nhan)}dialog .ds button.err{color:var(--loi)}
 .bang-moi{border:1px solid var(--ke-2);border-radius:var(--bo);padding:14px;margin:0;display:grid;gap:12px}.hai{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ba{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);gap:10px}
 .chon-goi{flex-wrap:nowrap;gap:12px;padding:6px 0}.chon-goi>span:nth-child(2){flex:1}.chon-goi small{display:block}.mat-theo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0}.mat-theo dt{color:var(--loi)}.mat-theo dd{margin:0;color:var(--chu-2)}
@@ -218,7 +218,7 @@ hr{border:0;border-top:1px solid var(--ke);margin:0;width:100%}dialog .ds .dang 
 
 .bar{grid-template-columns:minmax(0,38%) minmax(0,1fr) minmax(56px,auto)}.bar i.am{background:var(--loi)}.edge.phu-day{stroke-dasharray:3 5}.phan select{font:400 19px var(--serif);border:0;background-color:transparent;color:var(--nhan);width:auto;max-width:100%;text-align:center}.phan>div>span{display:block}textarea.mono{font-size:13px}.moi-kpi,.moi-kpi svg{color:var(--nhan)!important}
 .chip button:disabled{opacity:.45}.dk[aria-pressed=true]{color:var(--chu)}button.dk{font-weight:400;min-height:28px;padding:0 10px 0 8px;font-size:12.5px}
-@media(max-width:760px){.dt-hang{align-items:end}.doi-mo{max-width:150px}button.dk{min-height:36px}input[type=checkbox]{min-height:0;width:22px;height:22px}.doi-mo,.dau-logo{min-height:0!important}.cc button{padding:0 9px}}
+@media(max-width:760px){.dt-hang{align-items:end}.doi-mo{max-width:150px}button.dk{min-height:36px}input:is([type=checkbox],[type=radio]){min-height:0;width:22px;height:22px}.doi-mo,.dau-logo{min-height:0!important}.cc button{padding:0 9px}}
 @media(min-width:761px){.dt-hang{display:none}}
 .chon-bang{max-height:46vh;overflow:auto;padding-right:6px}.chon-bang label[hidden]{display:none}
 #undo,#redo{width:auto;padding:0 10px;gap:6px;font-size:13px}#undo[hidden],#redo[hidden]{display:none}@media(max-width:1240px){#undo span,#redo span{display:none}}
