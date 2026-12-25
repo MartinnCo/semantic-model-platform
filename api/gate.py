@@ -24,9 +24,9 @@ def closed_fields(model, closed):
 
 def dashboards(model):
     """Also for models saved before there were several dashboards; fit() in ui/src/core.js gives the same ids."""
-    if "dashboards" in model:
+    if model.get("dashboards"):
         return model["dashboards"]
-    return [{"id": "main", "label": "Dashboard", "widgets": [{"id": f"w{i}", **w} for i, w in enumerate(model.get("dashboard", []), 1)]}]
+    return [{"id": "main", "label": "Main dashboard", "widgets": [{"id": f"w{i}", **w} for i, w in enumerate(model.get("dashboard", []), 1)]}]
 
 
 def for_viewer(doc, closed):

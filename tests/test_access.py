@@ -85,7 +85,7 @@ def test_closed_dashboards_and_charts(app, studio):  # noqa: F811
     old = {"id": "old", "model": {"datasets": [], "metrics": [], "dashboard": [{"type": "kpi", "metric": "a"}, {"type": "kpi", "metric": "b"}]}, "versions": []}
     studio.put("/api/store/models/old", headers=HEAD, json=old)
     close(studio, "chart", "old", "w1")
-    assert vic.get("/api/store/models/old", headers=HEAD).get_json()["model"]["dashboards"] == [{"id": "main", "label": "Dashboard", "widgets": [{"id": "w2", "type": "kpi", "metric": "b"}]}]
+    assert vic.get("/api/store/models/old", headers=HEAD).get_json()["model"]["dashboards"] == [{"id": "main", "label": "Main dashboard", "widgets": [{"id": "w2", "type": "kpi", "metric": "b"}]}]
 
 
 def test_a_closed_field_is_closed_everywhere(app, studio):  # noqa: F811

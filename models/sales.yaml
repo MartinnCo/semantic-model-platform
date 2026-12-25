@@ -106,14 +106,17 @@ metrics:
   - {name: returned_lines, label: Returned lines, group: Sales, hidden: true, status: reviewed, type: simple, dataset: sales_lines, agg: count, column: order_id, filter: "sales_lines.order_status = 'Returned'", time_behavior: within_period, unit: lines, description: Lines sent back by the customer.}
   - {name: all_lines, label: All lines, group: Sales, hidden: true, status: reviewed, type: simple, dataset: sales_lines, agg: count, column: order_id, time_behavior: within_period, unit: lines, description: Every line sold.}
 
-dashboard:
-  - {type: kpi, metric: revenue}
-  - {type: kpi, metric: orders}
-  - {type: kpi, metric: gross_margin}
-  - {type: kpi, metric: target_attainment}
-  - {type: line, metric: revenue, by: month, wide: true}
-  - {type: bar, metric: revenue, by: category}
-  - {type: bar, metric: target_attainment, by: store}
+dashboards:
+  - id: main
+    label: Sales overview
+    widgets:
+      - {id: w1, type: kpi, metric: revenue, w: 3, h: 3}
+      - {id: w2, type: kpi, metric: orders, w: 3, h: 3}
+      - {id: w3, type: kpi, metric: gross_margin, w: 3, h: 3}
+      - {id: w4, type: kpi, metric: target_attainment, w: 3, h: 3}
+      - {id: w5, type: line, metric: revenue, by: month, w: 12, h: 6}
+      - {id: w6, type: bar, metric: revenue, by: category, w: 6, h: 6}
+      - {id: w7, type: bar, metric: target_attainment, by: store, w: 6, h: 6}
 
 questions:
   - {text: "What was the revenue in 2026?", metric: revenue, period: "2026"}

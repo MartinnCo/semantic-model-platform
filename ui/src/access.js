@@ -8,7 +8,7 @@ const whoHas=v=>{const {kind,scopes,item}=target(v);return RULES_OF.get(`${kind}
 const whoName=w=>w.startsWith('user:')?w.slice(5):GROUPS.find(g=>`group:${g.id}`===w)?.name||'Removed group';
 const whoText=v=>{const l=whoHas(v);return !l?'Everyone':!l.length?'Admins only':l.map(whoName).sort().join(', ')};
 const accessButton=(v,label)=>`<button class="dk ${whoHas(v)?'':'them'}" data-a="access" data-v="${esc(v)}" aria-label="Access to ${esc(label)}: ${esc(whoText(v))}">${I(whoHas(v)?'lock':'user',14)}${esc(whoText(v))}</button>`;
-const objectLabel=v=>{const [kind,name]=v.split('|');return kind==='dashboard'?M.dashboards.find(d=>d.id===name)?.label:kind==='chart'?widgetTitle(M.dashboards.flatMap(d=>d.widgets).find(w=>w.id===name)):kind==='table'?tableLabel(name):`${fieldLabel(name)} in ${tableLabel(name.split('.')[0])}`};
+const objectLabel=v=>{const [kind,name]=v.split('|');return kind==='dashboard'?M.dashboards.find(d=>d.id===name)?.label:kind==='chart'?widgetTitle(chartOf(name)):kind==='table'?tableLabel(name):`${fieldLabel(name)} in ${tableLabel(name.split('.')[0])}`};
 
 V.access=()=>{if(!RULES_OF){loadAccess().then(()=>S.screen==='access'&&draw(true),e=>toast(e.message));return `<div class="trang">${top('Governance','Access')}<p class="phu cho">Loading…</p></div>`}
  if(!setOf(S.table))S.table=M.datasets[0]?.name||'';const d=setOf(S.table),row=(name,small,v,label)=>`<tr><td>${name}</td><td class="phu">${small}</td><td data-l="Access" class="phai-so" style="padding-right:0">${accessButton(v,label)}</td></tr>`;
