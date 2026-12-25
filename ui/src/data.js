@@ -50,14 +50,14 @@ async function pack(tables){let at=0;const parts=[],out={};for(const [name,t] of
  const z=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());let s='';for(let i=0;i<z.length;i+=32768)s+=String.fromCharCode(...z.subarray(i,i+32768));return {bin:btoa(s),tables:out}}
 
 /* the Studio's own server, if it opened this page: it adds a meta tag with its address */
-const API=document.querySelector('meta[name=studio-api]')?.content||'';let LIVE=[],SMART=false,MCP=null,USER=null;const can=right=>!API||!!USER?.can.includes(right);
+const API=document.querySelector('meta[name=studio-api]')?.content||'';let LIVE=[],SMART=false,MCP=null,USER=null;const can=right=>!API||!!USER?.can.includes(right),viewing=()=>!can('edit'); // people who only view get numbers from the server, never tables
 async function call(path,body,method=body?'POST':'GET',more){let r;try{r=await fetch(`${API}/${path}`,{method,headers:{'X-Studio':'1',...more,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}catch{throw Error('The Studio server does not answer. Check that run.py is still running')}
  if(r.status===401){await signIn();return call(path,body,method,more)}
  if(r.status===204)return null;const x=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(x?.error||`The server answered ${r.status}`),{status:r.status});return x}
 // "rev" marks each saved state of a model. The server refuses a save made on top of a state it no longer has, so nobody overwrites someone else
 const ServerStore={failed:new Map,revs:{},last:null,get ok(){return !this.failed.size},get why(){return [...this.failed.values()][0]},async open(){const s=await call('session');USER=s.user;if(!USER)await signIn(s.setup);try{const h=await call('health');LIVE=h.connectors;SMART=h.assistant;MCP=h.mcp}catch(e){this.failed.set('start',e)}},keys:s=>call(`store/${s}`),
  async all(s){const l=await call(`store/${s}`);if(s==='models')for(const d of l)this.revs[d.id]=[d.rev||''];return l},
- async get(s,k){try{const x=await call(`store/${s}/${k}`);return s==='tables'?(await unpack(x)).table:x}catch(e){if(e.status===404)return;throw e}},
+ async get(s,k){try{const x=await call(`store/${s}/${k}`);return s==='tables'?Object.assign((await unpack(x)).table,{closed:x.closed}):x}catch(e){if(e.status===404)return;throw e}},
  put(s,k,v){return this.last=Promise.resolve(this.last).then(()=>this.send(s,k,v))}, // one at a time, so an older state never lands on a newer one
  async send(s,k,v){const was=this.ok;try{if(s==='tables')await call(`store/${s}/${k}`,await pack({table:v}),'PUT');else{const old=this.revs[k]??=[''],rev=v.rev=newId('r'),replaces=old.join();old.push(rev);const r=await call(`store/${s}/${k}`,v,'PUT',{'X-Replaces':replaces});this.revs[k]=[rev];if(r)backToDraft(k,r.draft)}
    this.failed.delete(k);for(const [n,e] of this.failed)if(!e.status)this.failed.delete(n);if(!was)draw(true);return true}catch(e){this.failed.set(k,e);draw(true);return false}},

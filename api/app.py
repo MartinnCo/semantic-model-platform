@@ -1,4 +1,5 @@
 """Flask application. It answers this computer only, and only people who signed in."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,9 +10,11 @@ from flask import Flask, Response, abort, g, jsonify, request
 from . import postgres
 from .accounts import SESSION_SECONDS, AccountError, Accounts
 from .assistant import Assistant, NotReady, model_folder
+from .gate import Engine, EngineError, for_viewer
+from .packing import page as studio_page
+from .packing import sample_table, without
 from .storage import KINDS, Refused, Storage
 
-PAGE = Path(__file__).resolve().parent.parent / "ui/index.html"
 COOKIE = "studio_session"
 
 
@@ -31,12 +34,12 @@ def data_folder():
     return Path(base) / "SemanticStudio" if base else Path.home() / ".local/share/semantic-studio"
 
 
-def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
+def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None, engine=None):
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
     folder = folder or data_folder()
     store, assistant = Storage(folder), Assistant(model_folder(folder))
-    accounts = Accounts(store.file)
+    accounts, engine = Accounts(store.file), engine or Engine(store)
 
     @app.before_request
     def only_this_computer():
@@ -70,6 +73,10 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
     def refused(e):
         return jsonify(error=str(e)), 409
 
+    @app.errorhandler(EngineError)
+    def engine_error(e):
+        return jsonify(error=str(e)), 422
+
     @app.errorhandler(postgres.SourceError)
     def source_error(e):
         return jsonify(error=str(e)), 422
@@ -93,7 +100,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
     @needs(None)
     def page():
         """The front end, told by a meta tag where the API is. It can also be hosted elsewhere."""
-        html = PAGE.read_text(encoding="utf-8").replace("<head>", '<head>\n<meta name="studio-api" content="/api">', 1)
+        html = studio_page().replace("<head>", '<head>\n<meta name="studio-api" content="/api">', 1)
         return Response(html, mimetype="text/html", headers={"X-Frame-Options": "DENY"})
 
     def signed_in(name):
@@ -172,6 +179,49 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         accounts.remove(name)
         return "", 204
 
+    def group_body():
+        body = request.get_json()
+        if not isinstance(body, dict):
+            abort(400, "name and people are needed")
+        return body.get("name"), body.get("people")
+
+    @app.get("/api/groups")
+    @needs("people")
+    def groups():
+        return jsonify(accounts.groups())
+
+    @app.post("/api/groups")
+    @needs("people")
+    def add_group():
+        accounts.save_group(None, *group_body())
+        return "", 204
+
+    @app.put("/api/groups/<int:group>")
+    @needs("people")
+    def change_group(group):
+        accounts.save_group(group, *group_body())
+        return "", 204
+
+    @app.delete("/api/groups/<int:group>")
+    @needs("people")
+    def remove_group(group):
+        accounts.remove_group(group)
+        return "", 204
+
+    @app.get("/api/access")
+    @needs("people")
+    def access():
+        return jsonify(accounts.access())
+
+    @app.put("/api/access")
+    @needs("people")
+    def set_access():
+        body = request.get_json()
+        if not isinstance(body, dict) or "who" not in body:
+            abort(400, "kind, scopes, item and who are needed")
+        accounts.set_access(body.get("kind"), body.get("scopes"), body.get("item"), body["who"])
+        return "", 204
+
     @app.get("/api/health")
     def health():
         return jsonify(ok=True, connectors=["postgresql"], assistant=assistant.installed(), mcp=mcp)
@@ -180,18 +230,54 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         if kind not in KINDS:
             abort(404, "Unknown kind")
 
+    def builds():
+        """People who only view get numbers from /query, never rows, and only the dashboards and charts open to them."""
+        return "edit" in g.person["can"]
+
     @app.get("/api/store/<kind>")
     def listing(kind):
         check(kind)
         if kind == "tables":
-            return jsonify(store.keys(kind))
+            return jsonify(store.keys(kind)) if builds() else abort(403, "Your role does not see the rows of tables")
+        if not builds():
+            closed = accounts.closed(g.person)
+            return jsonify([for_viewer(json.loads(body), closed) for body in store.all(kind)])
         return Response(b"[" + b",".join(store.all(kind)) + b"]", mimetype="application/json")
 
     @app.get("/api/store/<kind>/<key>")
     def read(kind, key):
         check(kind)
+        if kind == "tables":
+            if not builds():
+                abort(403, "Your role does not see the rows of tables")
+            hidden = {item or "*" for kind, scope, item in accounts.closed(g.person) if kind in ("table", "field") and scope == key}
+            packed = sample_table(key) if key.startswith("sample:") else None
+            if hidden or packed:
+                packed = packed or json.loads(store.get(kind, key) or "null")
+                return jsonify(without(packed, hidden) if hidden else packed) if packed else abort(404, "Not stored")
         body = store.get(kind, key)
-        return Response(body, mimetype="application/json") if body else abort(404, "Not stored")
+        if not body:
+            abort(404, "Not stored")
+        return Response(body, mimetype="application/json") if builds() else jsonify(for_viewer(json.loads(body), accounts.closed(g.person)))
+
+    def compute(job, key, args):
+        body = store.get("models", key)
+        if not body:
+            abort(404, "This model does not exist")
+        return jsonify(engine.run(job, f"{key}|draft", hashlib.sha256(body).hexdigest(), json.loads(body)["model"], accounts.closed(g.person), args))
+
+    @app.get("/api/models/<key>/view")
+    def view(key):
+        """What the screens need besides the definitions: dates covered, values of dimensions, and which KPI can be split by what."""
+        return compute("view", key, {})
+
+    @app.post("/api/models/<key>/query")
+    def query(key):
+        body = request.get_json()
+        queries = body.get("queries") if isinstance(body, dict) else None
+        if not isinstance(queries, list) or len(queries) > 500 or not all(isinstance(q, dict) for q in queries):
+            abort(400, "queries must be a list of up to 500 questions")
+        return compute("answer", key, {"queries": queries})
 
     @app.put("/api/store/<kind>/<key>")
     @needs("edit")
@@ -211,7 +297,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         if not isinstance(doc.get("model"), dict) or not isinstance(doc.get("versions"), list):
             abort(400, "A model needs model and versions")
         replaces = request.headers.get("X-Replaces")
-        drafted = store.put_model(key, doc, None if replaces is None else replaces.split(","), approver)
+        drafted = store.put_model(key, doc, None if replaces is None else replaces.split(","), approver, accounts.closed(g.person))
         return jsonify(draft=drafted) if drafted else ("", 204)
 
     @app.delete("/api/store/<kind>/<key>")
@@ -241,7 +327,16 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
     @needs("edit")
     def source_read():
         body = request.get_json()
-        return jsonify(postgres.read_table(connection(body), str(body.get("schema")), str(body.get("table"))))
+        c, schema, table = connection(body), str(body.get("schema")), str(body.get("table"))
+        closed = {scope for kind, scope, _ in accounts.closed(g.person) if kind in ("table", "field")}
+        if closed and any(d.get("data") in closed and (s := d.get("source") or {}).get("schema") == schema and s.get("table") == table for d in all_datasets()):
+            abort(403, f"You do not have access to all of {table}, so you cannot read it from the database")
+        return jsonify(postgres.read_table(c, schema, table))
+
+    def all_datasets():
+        for doc in map(json.loads, store.all("models")):
+            for m in [doc["model"], *(v["model"] for v in doc["versions"])]:
+                yield from m.get("datasets", [])
 
     @app.post("/api/assistant/match")
     def assistant_match():

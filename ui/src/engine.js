@@ -3,7 +3,7 @@
    Nothing in this file knows about a particular model. A table is {rows, cols: {name: {type, v, dict?}}}:
    strings are codes into dict (-1 is empty), dates are days since 1970, numbers and dates use NaN for empty. */
 const Engine=(()=>{
-const DAY=864e5,BLANK='(blank)';
+const DAY=864e5,BLANK='(blank)',CLOSED='You do not have access to';
 class QueryError extends Error{constructor(code,message,at={}){super(message);this.code=code;this.at=at}}
 const fail=(code,message,at)=>{throw new QueryError(code,message,at)};
 const toDay=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s);if(!m)return NaN;const d=Date.UTC(+m[1],m[2]-1,+m[3]),x=new Date(d);return x.getUTCMonth()===m[2]-1&&x.getUTCDate()===+m[3]?d/DAY:NaN};
@@ -47,13 +47,15 @@ const text=n=>{plain=true;try{return print(n)}finally{plain=false}};
 const split=s=>{if(!s?.trim())return [];const out=[],go=n=>n.k==='and'?(go(n.a),go(n.b)):out.push(n);go(parse(s));return out};
 const AGGS={count:'Count',count_distinct:'Distinct count',sum:'Sum',avg:'Average',min:'Lowest',max:'Highest'};
 
-/* one instance per model; tables is a function from dataset name to its data */
-function open(model,tables,lost=new Set){
+/* one instance per model; tables is a function from dataset name to its data.
+   closed: tables ("t") and fields ("t.c") this person has no access to. Anything that reads one is refused; only joins may still use its keys */
+function open(model,tables,lost=new Set,closed=new Set){
  const sets=Object.fromEntries(model.datasets.map(d=>[d.name,d])),metrics=Object.fromEntries(model.metrics.map(m=>[m.name,m])),dims=Object.fromEntries(model.dimensions.map(d=>[d.name,d])),memo=new Map,once=(k,f)=>{if(!memo.has(k))memo.set(k,f());return memo.get(k)};
  const field=(t,c)=>sets[t]?.columns.find(x=>x.name===c),label=t=>sets[t]?.label||t;
  const data=t=>tables(t)||fail('missing',`Table ${label(t)} has no data`,{table:t});
+ const noField=(t,c)=>closed.has(`${t}.${c}`)?fail('closed',`${CLOSED} ${field(t,c)?.label||c} in ${label(t)}`,{field:`${t}.${c}`}):fail('missing',`Field ${c} is no longer in ${label(t)}`,{field:`${t}.${c}`}),col=(t,c)=>data(t).cols[c]||noField(t,c);
  // Replace calculated fields by their expression, and check that every field exists
- const expand=(tree,home,seen=[])=>mapTree(tree,n=>{if(n.k!=='col')return;const t=n.t||home,k=`${t}.${n.c}`,f=field(t,n.c);if(!sets[t])fail('missing',`Table ${t} is not in the model`,{table:t});if(!f)fail('missing',`Field ${n.c} is not in ${label(t)}`,{field:k});
+ const expand=(tree,home,seen=[])=>mapTree(tree,n=>{if(n.k!=='col')return;const t=n.t||home,k=`${t}.${n.c}`,f=field(t,n.c);if(!sets[t])fail('missing',`Table ${t} is not in the model`,{table:t});if(!f)fail('missing',`Field ${n.c} is not in ${label(t)}`,{field:k});if(closed.has(k))noField(t,n.c);
   if(f.expression){if(seen.includes(k))fail('cycle',`Calculated field ${f.label} refers to itself`,{field:k});return expand(parse(f.expression),t,[...seen,k])}if(lost.has(k)||!data(t).cols[n.c])fail('missing',`Field ${f.label} is no longer in the source of ${label(t)}`,{field:k});return {k:'col',t,c:n.c}});
  const typed=n=>{switch(n.k){case'num':case'neg':return 'number';case'str':return 'string';case'date':return 'date';case'interval':return 'interval';case'nil':return 'nil';case'col':{const t=field(n.t,n.c)?.type;return t==='integer'||t==='decimal'?'number':t}case'fn':return FUNCTIONS[n.f]||typed(n.args[0]);case'bin':{const a=typed(n.a),b=typed(n.b);if(a==='date'&&b==='date'&&n.op==='-')return 'number';if((a==='date'||b==='date')&&'+-'.includes(n.op))return 'date';for(const x of [a,b])if(x!=='number'&&x!=='nil')fail('type',`${n.op} needs numbers, not ${x==='string'?'text':x} values`);return 'number'}default:return 'boolean'}};
  // Text compared with a date is read as a date; other mixed comparisons are refused
@@ -62,12 +64,12 @@ function open(model,tables,lost=new Set){
  const column=k=>{const t=k.split('.')[0];return tree(k,t)};
 
  /* joins: only along paths where one row finds at most one match */
- const unique=(t,cols)=>once(`unique|${t}|${cols}`,()=>{const d=data(t),seen=new Set,cs=cols.map(c=>d.cols[c]||fail('missing',`Field ${c} is no longer in ${label(t)}`,{field:`${t}.${c}`}));for(let i=0;i<d.rows;i++){const k=cs.length===1?cs[0].v[i]:cs.map(c=>c.v[i]).join('|');if(cs.length===1&&(k!==k||cs[0].dict&&k<0))continue;if(seen.has(k))return false;seen.add(k)}return true});
+ const unique=(t,cols)=>once(`unique|${t}|${cols}`,()=>{const d=data(t),seen=new Set,cs=cols.map(c=>col(t,c));for(let i=0;i<d.rows;i++){const k=cs.length===1?cs[0].v[i]:cs.map(c=>c.v[i]).join('|');if(cs.length===1&&(k!==k||cs[0].dict&&k<0))continue;if(seen.has(k))return false;seen.add(k)}return true});
  const active=(from,use)=>{const out=[];for(const r of model.relationships){const on=r.default!==false||use.includes(r.name);if(on&&r.from===from)out.push({r,to:r.to,fc:r.from_columns,tc:r.to_columns});else if(on&&r.to===from&&r.cardinality==='one_to_one')out.push({r,to:r.from,fc:r.to_columns,tc:r.from_columns})}return out.filter(e=>!out.some(o=>o!==e&&o.to===e.to&&use.includes(o.r.name)&&!use.includes(e.r.name)))};
- const path=(from,to,use=[])=>once(`path|${from}|${to}|${use}`,()=>{if(from===to)return [];let level=[[from,[]]],seen=new Set([from]);let blocked=null;while(level.length){const next=[],found=[];for(const [t,p] of level)for(const e of active(t,use)){if(seen.has(e.to))continue;if(e.r.cardinality==='many_to_many'||!unique(e.to,e.tc)){if(e.to===to)blocked=e;continue}const step=[...p,{...e,from:t}];(e.to===to?found:next).push(e.to===to?step:[e.to,step])}
+ const path=(from,to,use=[])=>once(`path|${from}|${to}|${use}`,()=>{if(from===to)return [];let level=[[from,[]]],seen=new Set([from]);let blocked=null;while(level.length){const next=[],found=[];for(const [t,p] of level)for(const e of active(t,use)){if(seen.has(e.to)||e.to!==to&&e.tc.some(c=>closed.has(`${e.to}.${c}`)&&!data(e.to).cols[c]))continue;if(e.r.cardinality==='many_to_many'||!unique(e.to,e.tc)){if(e.to===to)blocked=e;continue}const step=[...p,{...e,from:t}];(e.to===to?found:next).push(e.to===to?step:[e.to,step])}
    if(found.length>1)fail('ambiguous',`There are ${found.length} default paths from ${label(from)} to ${label(to)}`,{rel:found.at(-1).at(-1).r.name});if(found.length)return found[0];next.forEach(x=>seen.add(x[0]));level=next}
   if(blocked)fail('fanout',`Joining ${label(blocked.r.from)} to ${label(blocked.r.to)} would count rows more than once`,{rel:blocked.r.name});fail('nopath',`${label(from)} is not joined to ${label(to)}`,{table:to,from})});
- const link=e=>once(`link|${e.from}|${e.to}|${e.fc}|${e.tc}`,()=>{const a=data(e.from),b=data(e.to),out=new Int32Array(a.rows).fill(-1),ac=e.fc.map(c=>a.cols[c]||fail('missing',`Field ${c} is no longer in ${label(e.from)}`,{field:`${e.from}.${c}`})),bc=e.tc.map(c=>b.cols[c]),key=(cs,i)=>{let k='';for(const c of cs){const v=cell(c,i);if(v==null)return null;k+='|'+v}return k};
+ const link=e=>once(`link|${e.from}|${e.to}|${e.fc}|${e.tc}`,()=>{const a=data(e.from),b=data(e.to),out=new Int32Array(a.rows).fill(-1),ac=e.fc.map(c=>col(e.from,c)),bc=e.tc.map(c=>col(e.to,c)),key=(cs,i)=>{let k='';for(const c of cs){const v=cell(c,i);if(v==null)return null;k+='|'+v}return k};
   if(ac.length===1&&ac[0].dict&&bc[0].dict){const at=new Map;for(let i=0;i<b.rows;i++)if(bc[0].v[i]>=0)at.set(bc[0].dict[bc[0].v[i]],i);const to=ac[0].dict.map(s=>at.get(s)??-1),v=ac[0].v;for(let i=0;i<a.rows;i++)if(v[i]>=0)out[i]=to[v[i]]}
   else if(ac.length===1&&!ac[0].dict&&!bc[0].dict){const at=new Map;for(let i=0;i<b.rows;i++)at.set(bc[0].v[i],i);const v=ac[0].v;for(let i=0;i<a.rows;i++)if(v[i]===v[i])out[i]=at.get(v[i])??-1}
   else{const at=new Map;for(let i=0;i<b.rows;i++){const k=key(bc,i);if(k!=null)at.set(k,i)}for(let i=0;i<a.rows;i++){const k=key(ac,i);if(k!=null)out[i]=at.get(k)??-1}}return out});
@@ -99,7 +101,7 @@ function open(model,tables,lost=new Set){
  const condition=m=>m.filter?.trim()?tree(m.filter,m.dataset):null;
  const span=p=>Array.isArray(p)?p:periodDays(p);
 
- function simple(m,q){const home=m.dataset,use=m.use_relationships||[],d=data(home),n=d.rows,time=timeOf(home),tf=time&&compile(time,home,use),range=span(q.period),cond=condition(m),cf=cond&&(typed(cond)==='boolean'?compile(cond,home,use):fail('type','A condition must be true or false')),mn=measure(m),mf=mn&&compile(mn,home,use),agg=m.agg||'count';
+ function simple(m,q){const home=m.dataset;if(closed.has(home))fail('closed',`${CLOSED} ${label(home)}`,{table:home});const use=m.use_relationships||[],d=data(home),n=d.rows,time=timeOf(home),tf=time&&compile(time,home,use),range=span(q.period),cond=condition(m),cf=cond&&(typed(cond)==='boolean'?compile(cond,home,use):fail('type','A condition must be true or false')),mn=measure(m),mf=mn&&compile(mn,home,use),agg=m.agg||'count';
   if(mn&&['sum','avg'].includes(agg)&&typed(mn)!=='number')fail('type',`${AGGS[agg]} needs a number, but ${field(home,m.column).label} is ${typed(mn)==='string'?'text':'a '+typed(mn)}`,{metric:m.name});
   const by=q.by&&dimension(q.by,m),bf=by&&compile(by.node,home,use),key=by?i=>{const x=bf(i);return x==null?BLANK:by.grain?bucket(x,by.grain):typed(by.node)==='date'?fromDay(x):String(x)}:()=>'';
   const fs=(q.filters||[]).filter(f=>f.values?.length).map(f=>{const x=dimension(f.dim,m),g=compile(x.node,home,use),s=new Set(f.values.map(String)),date=typed(x.node)==='date';return i=>{const v=g(i);return s.has(v==null?BLANK:x.grain?bucket(v,x.grain):date?fromDay(v):String(v))}});
@@ -152,10 +154,10 @@ function open(model,tables,lost=new Set){
  const dimValues=n=>once(`values|${n}`,()=>{const d=dims[n];if(!d||d.time_grain)return null;let r=null;attempt(()=>{const x=column(d.column);r=(x.k==='col'?values(x):exprValues(x,d.column.split('.')[0]))?.map(v=>typed(x)==='date'?fromDay(v):String(v))});return r});
  const exprValues=(x,home)=>{const f=compile(x,home),s=new Set;for(let i=0;i<data(home).rows;i++){const v=f(i);if(v!=null)s.add(v)}return [...s].sort((a,b)=>a<b?-1:1)};
  // Share of rows whose key finds no match on the other side
- const orphans=r=>once(`orphans|${r.name}|${r.from_columns}|${r.to_columns}`,()=>{let n=0,k=0;const c=data(r.from).cols[r.from_columns[0]],l=link({from:r.from,to:r.to,fc:r.from_columns,tc:r.to_columns});for(let i=0;i<l.length;i++)if(c.dict?c.v[i]>=0:c.v[i]===c.v[i]){k++;if(l[i]<0)n++}return {missing:n,rows:k}});
+ const orphans=r=>once(`orphans|${r.name}|${r.from_columns}|${r.to_columns}`,()=>{let n=0,k=0;const c=col(r.from,r.from_columns[0]),l=link({from:r.from,to:r.to,fc:r.from_columns,tc:r.to_columns});for(let i=0;i<l.length;i++)if(c.dict?c.v[i]>=0:c.v[i]===c.v[i]){k++;if(l[i]<0)n++}return {missing:n,rows:k}});
  // Rows after a join that repeats, to show how bad the double counting is
- const fanout=r=>once(`fanout|${r.name}`,()=>{const count=new Map,b=data(r.to),a=data(r.from),bc=b.cols[r.to_columns[0]],ac=a.cols[r.from_columns[0]],t=sets[r.from].time_column&&a.cols[sets[r.from].time_column];let last=-Infinity;if(t&&sets[r.from].fact_type==='snapshot')for(const x of t.v)if(x>last)last=x;for(let i=0;i<b.rows;i++){const k=cell(bc,i);if(k!=null)count.set(k,(count.get(k)||0)+1)}let rows=0,after=0;for(let i=0;i<a.rows;i++){if(last>-Infinity&&t.v[i]!==last)continue;rows++;after+=Math.max(1,count.get(cell(ac,i))||0)}return {rows,after,date:last>-Infinity?fromDay(last):null}});
+ const fanout=r=>once(`fanout|${r.name}`,()=>{const count=new Map,b=data(r.to),a=data(r.from),bc=col(r.to,r.to_columns[0]),ac=col(r.from,r.from_columns[0]),t=sets[r.from].time_column&&a.cols[sets[r.from].time_column];let last=-Infinity;if(t&&sets[r.from].fact_type==='snapshot')for(const x of t.v)if(x>last)last=x;for(let i=0;i<b.rows;i++){const k=cell(bc,i);if(k!=null)count.set(k,(count.get(k)||0)+1)}let rows=0,after=0;for(let i=0;i<a.rows;i++){if(last>-Infinity&&t.v[i]!==last)continue;rows++;after+=Math.max(1,count.get(cell(ac,i))||0)}return {rows,after,date:last>-Infinity?fromDay(last):null}});
  const fieldValues=(t,c)=>once(`fv|${t}|${c}`,()=>{let r=null;attempt(()=>{const x=column(`${t}.${c}`);r=exprValues(x,t).slice(0,2001);if(typed(x)==='date')r=r.map(fromDay)});return r});
  const evalField=(t,c)=>{const x=column(`${t}.${c}`),f=compile(x,t),date=typed(x)==='date';return i=>{const v=f(i);return v==null?null:date?fromDay(v):v}};
  return {query,value,sql,problem,reach,allowed,uses,extent,dimValues,fieldValues,evalField,orphans,fanout,unique,path,field,tree,typed,parts,leaves,metric,attempt,months,check:(text,home)=>attempt(()=>{const x=tree(text,home);joins(home,[],[x]);compile(x,home)}),typeOf:(text,home)=>typed(tree(text,home))}}
-return {open,parse,print,text,split,walk,cell,toDay,fromDay,periodDays,bucket,QueryError,AGGS,BLANK,id}})();
+return {open,parse,print,text,split,walk,cell,toDay,fromDay,periodDays,bucket,QueryError,AGGS,BLANK,CLOSED,id}})();

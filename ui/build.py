@@ -96,7 +96,7 @@ for key, (spec, folder) in SAMPLES.items():
 favicon = re.sub(r"<metadata>.*?</metadata>", "", (SRC / "logo/favicon.svg").read_text(encoding="utf-8"), flags=re.S)
 html = (SRC / "shell.html").read_text(encoding="utf-8")
 for mark, name in {"/*STYLE*/": "style.css", "/*ENGINE*/": "engine.js", "/*DATA_LAYER*/": "data.js", "/*CORE*/": "core.js", "/*VISUALS*/": "visuals.js",
-                   "/*SCREENS*/": "screens.js", "/*ASSISTANT*/": "assistant.js", "/*DIALOGS*/": "dialogs.js", "/*DATABASE*/": "database.js", "/*ACCOUNT*/": "account.js", "/*APP*/": "app.js"}.items():
+                   "/*SCREENS*/": "screens.js", "/*ASSISTANT*/": "assistant.js", "/*DIALOGS*/": "dialogs.js", "/*DATABASE*/": "database.js", "/*ACCOUNT*/": "account.js", "/*ACCESS*/": "access.js", "/*APP*/": "app.js"}.items():
     html = html.replace(mark, (SRC / name).read_text(encoding="utf-8"))
 html = html.replace("/*LOGO*/", gradient("dark") + gradient("light") + logo("monogram") + logo("seal"))
 html = html.replace("/*FAVICON*/", "data:image/svg+xml;base64," + base64.b64encode(favicon.encode()).decode())
