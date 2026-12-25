@@ -149,7 +149,7 @@ function open(model,tables,lost=new Set){
  const extent=()=>once('extent',()=>{let lo=Infinity,hi=-Infinity;for(const d of model.datasets)if(d.time_column&&d.role!=='dimension')attempt(()=>{const c=data(d.name).cols[d.time_column];if(c?.type==='date')for(const x of c.v){if(x<lo)lo=x;if(x>hi)hi=x}});return hi>=lo?[lo,hi]:null});
  // Distinct values of a dimension or field, for filters and questions
  const values=(node,limit=500)=>{const s=new Map,home=node.t;const f=compile(node,home);for(let i=0;i<data(home).rows;i++){const v=f(i);if(v!=null){s.set(v,(s.get(v)||0)+1);if(s.size>limit)return null}}return [...s.keys()].sort((a,b)=>a<b?-1:1)};
- const dimValues=n=>once(`values|${n}`,()=>{const d=dims[n];if(!d||d.time_grain)return null;let r=null;attempt(()=>{const x=column(d.column);r=(x.k==='col'?values(x):exprValues(x,d.column.split('.')[0])).map(v=>typed(x)==='date'?fromDay(v):String(v))});return r});
+ const dimValues=n=>once(`values|${n}`,()=>{const d=dims[n];if(!d||d.time_grain)return null;let r=null;attempt(()=>{const x=column(d.column);r=(x.k==='col'?values(x):exprValues(x,d.column.split('.')[0]))?.map(v=>typed(x)==='date'?fromDay(v):String(v))});return r});
  const exprValues=(x,home)=>{const f=compile(x,home),s=new Set;for(let i=0;i<data(home).rows;i++){const v=f(i);if(v!=null)s.add(v)}return [...s].sort((a,b)=>a<b?-1:1)};
  // Share of rows whose key finds no match on the other side
  const orphans=r=>once(`orphans|${r.name}|${r.from_columns}|${r.to_columns}`,()=>{let n=0,k=0;const c=data(r.from).cols[r.from_columns[0]],l=link({from:r.from,to:r.to,fc:r.from_columns,tc:r.to_columns});for(let i=0;i<l.length;i++)if(c.dict?c.v[i]>=0:c.v[i]===c.v[i]){k++;if(l[i]<0)n++}return {missing:n,rows:k}});

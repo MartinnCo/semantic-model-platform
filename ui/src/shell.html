@@ -22,8 +22,8 @@
   <div class="brand"><button class="dau-logo" data-go="overview" aria-label="Semantic Studio, back to Overview"><svg class="logo" width="42" height="42" aria-hidden="true"><use href="#monogram"/></svg></button><span><b>Semantic Studio</b><button class="doi-mo" data-a="switcher" aria-label="Switch model" title="Switch model"><span id="model-name"></span><i data-i="down"></i></button></span></div>
   <nav id="nav" class="menu" aria-label="Main"></nav>
   <div class="phai">
-    <button class="ic" id="undo" data-a="undo" aria-label="Undo" title="Undo (Ctrl Z)"><i data-i="undo"></i></button>
-    <button class="ic" id="redo" data-a="redo" aria-label="Redo" title="Redo (Ctrl Shift Z)"><i data-i="redo"></i></button>
+    <button class="ic" id="undo" data-a="undo" aria-label="Undo" title="Undo your last change (Ctrl Z)"><i data-i="undo"></i><span>Undo</span></button>
+    <button class="ic" id="redo" data-a="redo" aria-label="Redo" title="Redo the change you undid (Ctrl Shift Z)"><i data-i="redo"></i><span>Redo</span></button>
     <button class="ic" id="tim" data-a="palette" aria-label="Search models, tables, fields, KPIs" title="Search models, tables, fields, KPIs (Ctrl K)"><i data-i="search"></i></button>
     <button class="gat" id="theme" data-a="theme" role="switch" aria-label="Dark theme" title="Turn the dark theme on or off"><i data-i="sun"></i><i data-i="moon"></i></button>
     <button id="pub" data-a="publish">Publish<i data-i="right"></i></button>
@@ -31,6 +31,7 @@
 </header>
 <div class="than"><div id="banner"></div><nav id="sub" class="phu-menu" aria-label="Section"></nav><main id="main" tabindex="-1"></main></div>
 <nav id="tab" class="tab" aria-label="Main screens"></nav>
+<button id="ask-open" data-a="assistant" aria-label="Ask about your KPIs" title="Ask about your KPIs" hidden><i data-i="chat"></i></button><aside id="va" aria-label="Assistant" hidden></aside>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div><div id="tip" aria-hidden="true"></div>
 <script type="application/json" id="data">/*DATA*/</script>
 <script>
@@ -40,6 +41,7 @@
 /*CORE*/
 /*VISUALS*/
 /*SCREENS*/
+/*ASSISTANT*/
 /*DIALOGS*/
 /*DATABASE*/
 /*APP*/

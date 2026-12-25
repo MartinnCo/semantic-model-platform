@@ -252,7 +252,7 @@ metrics:
     group: Workforce size
     status: reviewed
     description: Employees still working on the reporting date.
-    synonyms: [employees, staff, people who work here]
+    synonyms: [employees, staff, workforce, workforce size, personnel, people who work here]
     type: simple
     dataset: fact_headcount
     agg: count_distinct

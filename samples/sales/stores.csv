@@ -1,9 +1,9 @@
 ﻿store_id,store_name,city,region
-ST01,Riverside,Hanoi,North
-ST02,Old Town,Hanoi,North
-ST03,Harbour,Hai Phong,North
-ST04,Marble Hill,Da Nang,Central
-ST05,Citadel,Hue,Central
-ST06,Central Park,Ho Chi Minh City,South
-ST07,Garden Mall,Ho Chi Minh City,South
-ST08,Delta,Can Tho,South
+ST01,Riverside,Leeds,North
+ST02,Old Town,Leeds,North
+ST03,Harbour,Liverpool,North
+ST04,Marble Hill,Birmingham,Central
+ST05,Citadel,Nottingham,Central
+ST06,Central Park,London,South
+ST07,Garden Mall,London,South
+ST08,Delta,Bristol,South
