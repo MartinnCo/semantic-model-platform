@@ -40,7 +40,20 @@ The model only finds which KPI and dimension a question means, in English or Vie
 
 If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a folder on another drive.
 
-**Safety:** the server answers this computer only and has no login. Do not put it online as it is.
+**Connect another AI (MCP):** publishing a model also serves it through an MCP server, so other AI tools on this computer can ask for its KPIs. It starts with `run.py` at `http://127.0.0.1:5051/mcp` (one above the Studio's port) and needs Node.js 18 or later. In the Studio, Governance > Versions > "Connect an AI" shows the settings to copy:
+
+- **Tools that take a server address (Streamable HTTP):** `http://127.0.0.1:5051/mcp`, no key. The Studio must be running. For Claude Code: `claude mcp add --transport http semantic-studio http://127.0.0.1:5051/mcp`
+- **Tools that start servers themselves, such as Claude Desktop:** the command `python run.py --mcp-stdio`, with full paths. The Studio does not have to be open.
+
+| Tool | What the AI gets |
+|---|---|
+| `search_metrics` | KPIs that match a few words, or all of them, over every published model |
+| `describe_metric` | Definition, unit, status, SQL, dates covered, dimensions and their values |
+| `query_metric` | The number for a period, split by one dimension and filtered, with status, version and SQL |
+
+The AI always reads the latest published version, never the draft, and only reviewed or certified KPIs. It gets totals, not rows. It cannot split or filter by a personal field with more than 20 values, such as names. Small groups are not hidden yet. AI services in the cloud, such as ChatGPT or Claude on the web, cannot reach this address until the Studio is online with a login.
+
+**Safety:** both servers answer this computer only and have no login. Do not put them online as they are.
 
 | Folder or file | Job |
 |---|---|
@@ -49,6 +62,8 @@ If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a 
 | `api/storage.py` | SQLite file with models and tables |
 | `api/postgres.py` | Lists and reads PostgreSQL tables, read-only |
 | `api/assistant.py` | Finds the KPI a question means, with a Hugging Face model |
+| `api/mcp_server.py` | MCP server: serves published models to other AI tools |
+| `api/kpi_worker.js` | Runs the Studio's engine in Node.js for the MCP server |
 | `api/packing.py` | Table format shared with the browser |
 
 ## Open it without a server
@@ -79,7 +94,7 @@ An online trial (GitHub Pages for the front end, PythonAnywhere for the API). Lo
 
 ## Third-party software and services
 
-KPIs are computed in the browser. The backend stores models and reads databases.
+KPIs are computed in the browser. The backend stores models and reads databases. For the MCP server, it runs the same engine in Node.js.
 
 **In use now**
 
@@ -87,6 +102,7 @@ KPIs are computed in the browser. The backend stores models and reads databases.
 |---|---|---|---|
 | Flask 3 (BSD) | The API | Your computer | None sent out |
 | Waitress 3 (ZPL) | Web server that runs Flask | Your computer | None sent out |
+| MCP Python SDK 2 (MIT), with Uvicorn and Starlette (BSD) | MCP server for other AI tools | Your computer | None sent out. An AI tool you connect may send the KPI figures it reads to its own provider |
 | psycopg 3 (LGPL) | PostgreSQL driver | Your computer | Connects only to the database you enter |
 | PostgreSQL | Data source | Where your database runs | Read-only queries |
 | python-dotenv 1 (BSD) | Reads `.env` | Your computer | None sent out |
@@ -97,7 +113,7 @@ KPIs are computed in the browser. The backend stores models and reads databases.
 | Python 3.10+ | Scripts that make the sample data and build the page | Your computer | None sent out |
 | PyYAML 6 (MIT) | Reads the model files in `scripts/check_model.py`, `scripts/load_postgres.py` and `ui/build.py` | Your computer | None sent out |
 | DuckDB 2 (MIT) | Checks the engine's answers, in tests only | Your computer | None sent out |
-| Node.js 22 (MIT) | Runs the engine outside the browser, in tests only | Your computer | None sent out |
+| Node.js 22 (MIT) | Runs the engine outside the browser, for the MCP server and in tests | Your computer | None sent out |
 
 The page has no JavaScript libraries: the engine, charts and Excel reader are our own code.
 
@@ -145,7 +161,7 @@ pip install pytest
 python -m pytest tests
 ```
 
-The PostgreSQL tests are skipped unless the variables named at the top of `tests/test_api.py` are set.
+The MCP tests need Node.js. The PostgreSQL tests are skipped unless the variables named at the top of `tests/test_api.py` are set.
 
 ## Test the engine
 

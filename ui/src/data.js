@@ -50,10 +50,10 @@ async function pack(tables){let at=0;const parts=[],out={};for(const [name,t] of
  const z=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());let s='';for(let i=0;i<z.length;i+=32768)s+=String.fromCharCode(...z.subarray(i,i+32768));return {bin:btoa(s),tables:out}}
 
 /* the Studio's own server, if it opened this page: it adds a meta tag with its address */
-const API=document.querySelector('meta[name=studio-api]')?.content||'';let LIVE=[],SMART=false;
+const API=document.querySelector('meta[name=studio-api]')?.content||'';let LIVE=[],SMART=false,MCP=null;
 async function call(path,body,method=body?'POST':'GET'){let r;try{r=await fetch(`${API}/${path}`,{method,headers:{'X-Studio':'1',...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}catch{throw Error('The Studio server does not answer. Check that run.py is still running')}
  if(r.status===204)return null;const x=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(x?.error||`The server answered ${r.status}`),{status:r.status});return x}
-const ServerStore={ok:true,async open(){try{const h=await call('health');LIVE=h.connectors;SMART=h.assistant}catch{this.ok=false}},keys:s=>call(`store/${s}`),all:s=>call(`store/${s}`),
+const ServerStore={ok:true,async open(){try{const h=await call('health');LIVE=h.connectors;SMART=h.assistant;MCP=h.mcp}catch{this.ok=false}},keys:s=>call(`store/${s}`),all:s=>call(`store/${s}`),
  async get(s,k){try{const x=await call(`store/${s}/${k}`);return s==='tables'?(await unpack(x)).table:x}catch(e){if(e.status===404)return;throw e}},
  async put(s,k,v){try{await call(`store/${s}/${k}`,s==='tables'?await pack({table:v}):v,'PUT');if(!this.ok){this.ok=true;draw(true)}return true}catch{if(this.ok){this.ok=false;draw(true)}return false}},async drop(s,k){try{await call(`store/${s}/${k}`,null,'DELETE')}catch{}}};
 
