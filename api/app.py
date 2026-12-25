@@ -48,7 +48,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None, engine=N
         if not g.person:
             abort(401, "Sign in first")
         if right not in g.person["can"]:
-            abort(403, f"Your role ({g.person['role']}) does not allow this")
+            abort(403, "You see part of the rows only, so you can view models but not change them" if g.person["limited"] else f"Your role ({g.person['role']}) does not allow this")
 
     @app.after_request
     def never_cached(response):
@@ -212,6 +212,20 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None, engine=N
         accounts.set_access(body.get("kind"), body.get("scopes"), body.get("item"), body["who"])
         return "", 204
 
+    @app.get("/api/rows")
+    @needs("people")
+    def row_rules():
+        return jsonify(accounts.row_rules())
+
+    @app.put("/api/rows")
+    @needs("people")
+    def set_rows():
+        body = request.get_json()
+        if not isinstance(body, dict) or "rows" not in body:
+            abort(400, "scopes, item and rows are needed")
+        accounts.set_rows(body.get("scopes"), body.get("item"), body["rows"])
+        return "", 204
+
     @app.get("/api/health")
     def health():
         return jsonify(ok=True, connectors=["postgresql"], assistant=assistant.installed(), mcp=mcp)
@@ -254,7 +268,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None, engine=N
         body = store.get("models", key)
         if not body:
             abort(404, "This model does not exist")
-        return jsonify(engine.run(job, f"{key}|draft", hashlib.sha256(body).hexdigest(), json.loads(body)["model"], accounts.closed(g.person), args))
+        return jsonify(engine.run(job, f"{key}|draft", hashlib.sha256(body).hexdigest(), json.loads(body)["model"], args, **accounts.sight(g.person)))
 
     @app.get("/api/models/<key>/view")
     def view(key):

@@ -3,7 +3,7 @@
    Nothing in this file knows about a particular model. A table is {rows, cols: {name: {type, v, dict?}}}:
    strings are codes into dict (-1 is empty), dates are days since 1970, numbers and dates use NaN for empty. */
 const Engine=(()=>{
-const DAY=864e5,BLANK='(blank)',CLOSED='You do not have access to';
+const DAY=864e5,BLANK='(blank)',CLOSED='You do not have access to',FEW=5;
 class QueryError extends Error{constructor(code,message,at={}){super(message);this.code=code;this.at=at}}
 const fail=(code,message,at)=>{throw new QueryError(code,message,at)};
 const toDay=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s);if(!m)return NaN;const d=Date.UTC(+m[1],m[2]-1,+m[3]),x=new Date(d);return x.getUTCMonth()===m[2]-1&&x.getUTCDate()===+m[3]?d/DAY:NaN};
@@ -48,8 +48,10 @@ const split=s=>{if(!s?.trim())return [];const out=[],go=n=>n.k==='and'?(go(n.a),
 const AGGS={count:'Count',count_distinct:'Distinct count',sum:'Sum',avg:'Average',min:'Lowest',max:'Highest'};
 
 /* one instance per model; tables is a function from dataset name to its data.
-   closed: tables ("t") and fields ("t.c") this person has no access to. Anything that reads one is refused; only joins may still use its keys */
-function open(model,tables,lost=new Set,closed=new Set){
+   closed: tables ("t") and fields ("t.c") this person has no access to. Anything that reads one is refused; only joins may still use its keys
+   rows: {"t.c": values}, the only rows this person sees. Every KPI is filtered by them, or refused when it cannot be
+   people: {table: the field that tells people apart}. Figures of these tables about fewer than FEW people come back as NaN, which stands for "hidden" */
+function open(model,tables,lost=new Set,closed=new Set,{rows={},people={}}={}){
  const sets=Object.fromEntries(model.datasets.map(d=>[d.name,d])),metrics=Object.fromEntries(model.metrics.map(m=>[m.name,m])),dims=Object.fromEntries(model.dimensions.map(d=>[d.name,d])),memo=new Map,once=(k,f)=>{if(!memo.has(k))memo.set(k,f());return memo.get(k)};
  const field=(t,c)=>sets[t]?.columns.find(x=>x.name===c),label=t=>sets[t]?.label||t;
  const data=t=>tables(t)||fail('missing',`Table ${label(t)} has no data`,{table:t});
@@ -100,25 +102,38 @@ function open(model,tables,lost=new Set,closed=new Set){
  const measure=m=>m.agg==='count'&&!m.column?null:column(`${m.dataset}.${m.column}`);
  const condition=m=>m.filter?.trim()?tree(m.filter,m.dataset):null;
  const span=p=>Array.isArray(p)?p:periodDays(p);
+ // The filters nobody can remove
+ const limits=(home,use=[])=>Object.entries(rows).map(([k,values])=>{const [t,c]=k.split('.');col(t,c);if(!values.length)fail('closed',`${CLOSED} any rows of this model`);if(attempt(()=>path(home,t,use)))fail('closed',`${CLOSED} ${label(home)}: your rows are chosen by ${field(t,c)?.label||c}, which is not joined to it`,{table:home});return [{node:{k:'col',t,c}},values]});
+ // The value of a dimension in a row, as text
+ const wording=(x,home,use)=>{const f=compile(x.node,home,use),date=typed(x.node)==='date';return i=>{const v=f(i);return v==null?BLANK:x.grain?bucket(v,x.grain):date?fromDay(v):String(v)}};
+ /* Which groups to hide: those with fewer than FEW people, those named in "also", and the next smallest ones until nobody can subtract the visible groups from the total */
+ const tooFew=(sizes,also=new Set)=>{const hide=new Set;let n=0;for(const [k,size] of sizes.filter(x=>x[1]).sort((a,b)=>also.has(b[0])-also.has(a[0])||a[1]-b[1])){if(size>=FEW&&!also.has(k)&&(!hide.size||hide.size>1&&n>=FEW))break;hide.add(k);n+=size}return hide};
 
  function simple(m,q){const home=m.dataset;if(closed.has(home))fail('closed',`${CLOSED} ${label(home)}`,{table:home});const use=m.use_relationships||[],d=data(home),n=d.rows,time=timeOf(home),tf=time&&compile(time,home,use),range=span(q.period),cond=condition(m),cf=cond&&(typed(cond)==='boolean'?compile(cond,home,use):fail('type','A condition must be true or false')),mn=measure(m),mf=mn&&compile(mn,home,use),agg=m.agg||'count';
   if(mn&&['sum','avg'].includes(agg)&&typed(mn)!=='number')fail('type',`${AGGS[agg]} needs a number, but ${field(home,m.column).label} is ${typed(mn)==='string'?'text':'a '+typed(mn)}`,{metric:m.name});
-  const by=q.by&&dimension(q.by,m),bf=by&&compile(by.node,home,use),key=by?i=>{const x=bf(i);return x==null?BLANK:by.grain?bucket(x,by.grain):typed(by.node)==='date'?fromDay(x):String(x)}:()=>'';
-  const fs=(q.filters||[]).filter(f=>f.values?.length).map(f=>{const x=dimension(f.dim,m),g=compile(x.node,home,use),s=new Set(f.values.map(String)),date=typed(x.node)==='date';return i=>{const v=g(i);return s.has(v==null?BLANK:x.grain?bucket(v,x.grain):date?fromDay(v):String(v))}});
+  const by=q.by&&dimension(q.by,m),key=by?wording(by,home,use):()=>'';
+  const must=limits(home,use),fs=[...must,...chosen(m,q)].map(([x,values])=>({word:wording(x,home,use),on:new Set(values.map(String))}));
+  // For each group: its people, and per filter the people behind every value of it, because a filter is also a way to split
+  const who=people[home]&&(col(home,people[home]),compile({k:'col',t:home,c:people[home]},home)),crowd=new Map,put=(map,k,p)=>{let s=map.get(k);if(!s)map.set(k,s=new Set);s.add(p)};
+  const meet=(k,i,miss)=>{const p=who(i);if(p==null)return;let c=crowd.get(k);if(!c)crowd.set(k,c={all:new Set,split:fs.map(()=>new Map)});if(miss<0)c.all.add(p);for(let j=must.length;j<fs.length;j++)if(miss<0||miss===j)put(c.split[j],fs[j].word(i),p)};
   // Snapshot tables: keep only the last date inside the period, or inside each time bucket
   const last=new Map,snap=tf&&m.time_behavior==='end_of_period';if(snap)for(let i=0;i<n;i++){const t=tf(i);if(t==null||range&&(t<range[0]||t>range[1]))continue;const b=by?.grain?bucket(t,by.grain):'';if(!(last.get(b)>=t))last.set(b,t)}
   const acc=new Map;for(let i=0;i<n;i++){let t;if(tf&&(range||snap)){t=tf(i);if(t==null||range&&(t<range[0]||t>range[1]))continue;if(snap&&last.get(by?.grain?bucket(t,by.grain):'')!==t)continue}
-   if(cf&&cf(i)!==true)continue;let skip=false;for(const f of fs)if(!f(i)){skip=true;break}if(skip)continue;const k=key(i);let a=acc.get(k);if(!a)acc.set(k,a={n:0,s:0,lo:Infinity,hi:-Infinity,set:agg==='count_distinct'?new Set:null});
+   if(cf&&cf(i)!==true)continue;let miss=-1,skip=false;for(let j=0;j<fs.length;j++)if(!fs[j].on.has(fs[j].word(i))){if(!who||j<must.length||miss>=0){skip=true;break}miss=j}if(skip)continue;const k=key(i);if(who&&(!mf||mf(i)!=null))meet(k,i,miss);if(miss>=0)continue;let a=acc.get(k);if(!a)acc.set(k,a={n:0,s:0,lo:Infinity,hi:-Infinity,set:agg==='count_distinct'?new Set:null});
    if(!mf){a.n++;continue}const v=mf(i);if(v==null)continue;a.n++;if(a.set)a.set.add(v);else if(agg==='sum'||agg==='avg')a.s+=v;else if(agg==='min'){if(v<a.lo)a.lo=v}else if(agg==='max'&&v>a.hi)a.hi=v}
-  if(!by&&!acc.size)acc.set('',{n:0,s:0,set:new Set});const s=m.scale||1,out=new Map;for(const [k,a] of acc)out.set(k,agg==='count'?a.n/s:agg==='count_distinct'?a.set.size/s:!a.n?null:(agg==='sum'?a.s:agg==='avg'?a.s/a.n:agg==='min'?a.lo:a.hi)/s);return out}
+  if(!by&&!acc.size)acc.set('',{n:0,s:0,set:new Set});const s=m.scale||1,out=new Map;for(const [k,a] of acc)out.set(k,agg==='count'?a.n/s:agg==='count_distinct'?a.set.size/s:!a.n?null:(agg==='sum'?a.s:agg==='avg'?a.s/a.n:agg==='min'?a.lo:a.hi)/s);
+  if(who){const sizes=m=>[...m].map(([k,s])=>[k,s.size]),part=new Set; // part: groups whose filter takes some of the hidden values and leaves others, which would give them away
+   for(const [k,c] of crowd)c.split.forEach((s,j)=>{const h=[...tooFew(sizes(s))],n=h.filter(v=>fs[j].on.has(v)).length;if(n&&n<h.length)part.add(k)});for(const k of tooFew([...crowd].map(([k,c])=>[k,c.all.size]),part))out.set(k,NaN)}
+  return out}
+ const chosen=(m,q)=>(q.filters||[]).filter(f=>f.values?.length).map(f=>[dimension(f.dim,m),f.values]);
  const months=(t,range)=>once(`months|${t}|${range}`,()=>{const tn=timeOf(t)||fail('notime',`${label(t)} has no date field`,{table:t}),f=compile(tn,t),s=new Set,days=new Set;for(let i=0;i<data(t).rows;i++){const x=f(i);if(x!=null&&!days.has(x)&&(!range||x>=range[0]&&x<=range[1])){days.add(x);s.add(bucket(x,'month'))}}return [...s].sort()});
  function evaluate(m,q){if(m.type==='simple')return simple(m,q);const some=n=>{const x=metric(n);return [evaluate(x,q),fills(x)?0:null]};
-  if(m.type==='ratio'){const [a,az]=some(m.numerator),[b]=some(m.denominator),out=new Map;for(const [k,v] of b){const x=a.get(k)??az;out.set(k,!v||x==null?null:x/v)}return out}
+  if(m.type==='ratio'){const [a,az]=some(m.numerator),[b]=some(m.denominator),out=new Map;for(const [k,v] of b){const x=a.get(k)??az;out.set(k,v!==v||x!==x?NaN:!v||x==null?null:x/v)}return out}
   if(m.type==='average_over_periods'){const base=metric(m.metric);if(base.type!=='simple')fail('type',`${m.label} can only average a direct KPI`,{metric:m.name});const range=span(q.period),grain=q.by&&dims[q.by]?.time_grain,list=months(base.dataset,range),sum=new Map,count=new Map;if(grain)dimension(q.by,base);
-   for(const mo of list){let r=periodDays(mo);if(range)r=[Math.max(r[0],range[0]),Math.min(r[1],range[1])];const b=grain&&bucket(r[0],grain);if(grain)count.set(b,(count.get(b)||0)+1);for(const [k,v] of simple(base,{...q,by:grain?null:q.by,period:r}))sum.set(grain?b:k,(sum.get(grain?b:k)||0)+(v||0))}
+   for(const mo of list){let r=periodDays(mo);if(range)r=[Math.max(r[0],range[0]),Math.min(r[1],range[1])];const b=grain&&bucket(r[0],grain);if(grain)count.set(b,(count.get(b)||0)+1);for(const [k,v] of simple(base,{...q,by:grain?null:q.by,period:r}))sum.set(grain?b:k,(sum.get(grain?b:k)||0)+(v??0))}
    if(!q.by&&!list.length)return new Map([['',null]]);return new Map([...sum].map(([k,v])=>[k,v/(grain?count.get(k):list.length)]))}
   const node=parse(m.expression),vals=Object.fromEntries(parts(m).map(n=>[n,some(n)])),keys=new Set(Object.values(vals).flatMap(v=>[...v[0].keys()]));
-  const calc=(n,k)=>{if(n.k==='num')return n.v;if(n.k==='neg'){const x=calc(n.a,k);return x==null?null:-x}if(n.k==='col'){const [v,z]=vals[n.c];return v.get(k)??z}if(n.k!=='bin')fail('syntax','A formula can use KPI names, numbers, + - * / and brackets',{metric:m.name});const x=calc(n.a,k),y=calc(n.b,k);return x==null||y==null?null:n.op==='+'?x+y:n.op==='-'?x-y:n.op==='*'?x*y:y===0?null:x/y};
+  const calc=(n,k)=>{if(n.k==='num')return n.v;if(n.k==='neg'){const x=calc(n.a,k);return x==null?null:-x}if(n.k==='col'){const [v,z]=vals[n.c];return v.get(k)??z}if(n.k!=='bin')fail('syntax','A formula can use KPI names, numbers, + - * / and brackets',{metric:m.name});const x=calc(n.a,k),y=calc(n.b,k);return x!==x||y!==y?NaN:x==null||y==null?null:n.op==='+'?x+y:n.op==='-'?x-y:n.op==='*'?x*y:y===0?null:x/y};
   return new Map([...keys].map(k=>[k,calc(node,k)]))}
  // The same question always returns the same object, so screens can ask freely
  const query=(m,q={})=>{if(typeof m==='string')m=metric(m);return once(`q|${JSON.stringify([m,m.type==='simple'?0:leaves(m)])}|${q.by||''}|${JSON.stringify(q.filters||0)}|${q.period||''}`,()=>{guard(m);return evaluate(m,q)})};
@@ -130,7 +145,7 @@ function open(model,tables,lost=new Set,closed=new Set){
  const between=(t,r)=>`${t} BETWEEN DATE '${fromDay(r[0])}' AND DATE '${fromDay(r[1])}'`;
  function joins(home,use,nodes){const need=new Set,lines=[],done=new Set([home]);nodes.forEach(n=>n&&walk(n,x=>x.k==='col'&&need.add(x.t)));for(const t of need)for(const e of path(home,t,use))if(!done.has(e.to)){done.add(e.to);lines.push(`LEFT JOIN ${id(e.to)} ON ${e.fc.map((c,i)=>`${ref(e.from,c)} = ${ref(e.to,e.tc[i])}`).join(' AND ')}`)}return lines}
  function sql(m,q={},monthly){if(typeof m==='string')m=metric(m);const range=span(q.period);
-  if(m.type==='simple'){const home=m.dataset,use=m.use_relationships||[],time=timeOf(home),by=q.by&&dimension(q.by,m),fs=(q.filters||[]).filter(f=>f.values?.length).map(f=>[dimension(f.dim,m),f.values]),mn=measure(m),cond=condition(m),x=mn?print(mn):'*',agg=m.agg==='count_distinct'?`COUNT(DISTINCT ${x})`:`${(m.agg||'count').toUpperCase()}(${x})`,t=time&&print(time),w=[],snap=time&&m.time_behavior==='end_of_period';
+  if(m.type==='simple'){const home=m.dataset,use=m.use_relationships||[],time=timeOf(home),by=q.by&&dimension(q.by,m),fs=[...limits(home,use),...chosen(m,q)],mn=measure(m),cond=condition(m),x=mn?print(mn):'*',agg=m.agg==='count_distinct'?`COUNT(DISTINCT ${x})`:`${(m.agg||'count').toUpperCase()}(${x})`,t=time&&print(time),w=[],snap=time&&m.time_behavior==='end_of_period';
    if(snap){const inner=(time.k==='col'?print({...time,t:'s'}):t),g=monthly?'month':by?.grain;w.push(g?`${t} IN (SELECT MAX(${inner}) FROM ${id(home)} s${range?` WHERE ${between(inner,range)}`:''} GROUP BY ${grainSql(inner,g)})`:`${t} = (SELECT MAX(${inner}) FROM ${id(home)} s${range?` WHERE ${between(inner,range)}`:''})`)}else if(time&&range)w.push(between(t,range));
    if(cond)w.push(cond.k==='or'?`(${print(cond)})`:print(cond));for(const [d,v] of fs)w.push(`${dimSql(d)} IN (${v.map(lit).join(', ')})`);
    const gs=[...(monthly?[grainSql(t,'month')]:[]),...(by?[dimSql(by)]:[])];
@@ -144,14 +159,16 @@ function open(model,tables,lost=new Set,closed=new Set){
  const attempt=f=>{try{f();return null}catch(e){if(e instanceof QueryError)return e;throw e}};
  const problem=m=>once(`problem|${JSON.stringify([m,parts0(m)])}`,()=>attempt(()=>{guard(m);for(const x of leaves(m)){data(x.dataset);const a=measure(x),c=condition(x);if(a&&['sum','avg'].includes(x.agg)&&typed(a)!=='number')fail('type',`${AGGS[x.agg]} needs a number, but ${field(x.dataset,x.column).label} is ${typed(a)==='string'?'text':'a '+typed(a)}`,{metric:x.name});if(c&&typed(c)!=='boolean')fail('type','A condition must be true or false',{metric:x.name});joins(x.dataset,x.use_relationships||[],[a,c])}evaluate(m,{period:[0,-1]})}));
  function parts0(m){try{return leaves(m)}catch{return 0}}
- const reach=(m,dim)=>once(`reach|${JSON.stringify([m,parts0(m)])}|${dim}`,()=>attempt(()=>leaves(m).forEach(x=>joins(x.dataset,x.use_relationships||[],[dimension(dim,x).node]))));
+ const reach=(m,dim)=>once(`reach|${JSON.stringify([m,parts0(m)])}|${dim}`,()=>attempt(()=>leaves(m).forEach(x=>{limits(x.dataset,x.use_relationships);joins(x.dataset,x.use_relationships||[],[dimension(dim,x).node])})));
  const allowed=m=>model.dimensions.filter(d=>(!m.dimensions||m.dimensions.includes(d.name))&&!reach(m,d.name)).map(d=>d.name);
  // Tables, fields and joins read by a metric, for diagrams and impact analysis
  const uses=(m,by=[])=>{const out={tables:new Set,fields:new Set,rels:new Set};attempt(()=>{for(const x of leaves(m)){out.tables.add(x.dataset);const use=x.use_relationships||[],nodes=[];if(x.column)out.fields.add(`${x.dataset}.${x.column}`);attempt(()=>x.filter&&walk(parse(x.filter),c=>c.k==='col'&&out.fields.add(`${c.t||x.dataset}.${c.c}`)));for(const d of by)if(dims[d]?.column&&!dims[d].time_grain)out.fields.add(dims[d].column);attempt(()=>nodes.push(measure(x)));attempt(()=>nodes.push(condition(x)));attempt(()=>nodes.push(timeOf(x.dataset)));for(const d of by)attempt(()=>nodes.push(dimension(d,x).node));for(const n of nodes)n&&walk(n,c=>{if(c.k!=='col')return;out.fields.add(`${c.t}.${c.c}`);attempt(()=>{for(const e of path(x.dataset,c.t,use)){out.tables.add(e.to);out.rels.add(e.r.name);e.fc.forEach(f=>out.fields.add(`${e.from}.${f}`));e.tc.forEach(f=>out.fields.add(`${e.to}.${f}`))}})})}});return out};
  const extent=()=>once('extent',()=>{let lo=Infinity,hi=-Infinity;for(const d of model.datasets)if(d.time_column&&d.role!=='dimension')attempt(()=>{const c=data(d.name).cols[d.time_column];if(c?.type==='date')for(const x of c.v){if(x<lo)lo=x;if(x>hi)hi=x}});return hi>=lo?[lo,hi]:null});
  // Distinct values of a dimension or field, for filters and questions
  const values=(node,limit=500)=>{const s=new Map,home=node.t;const f=compile(node,home);for(let i=0;i<data(home).rows;i++){const v=f(i);if(v!=null){s.set(v,(s.get(v)||0)+1);if(s.size>limit)return null}}return [...s.keys()].sort((a,b)=>a<b?-1:1)};
- const dimValues=n=>once(`values|${n}`,()=>{const d=dims[n];if(!d||d.time_grain)return null;let r=null;attempt(()=>{const x=column(d.column);r=(x.k==='col'?values(x):exprValues(x,d.column.split('.')[0]))?.map(v=>typed(x)==='date'?fromDay(v):String(v))});return r});
+ // The values of a dimension in the rows this person sees, over all KPIs. null: they see every row
+ const visible=n=>{if(!Object.keys(rows).length)return null;const out=new Set,done=new Set;for(const m of model.metrics){const home=m.dataset,use=m.use_relationships||[],k=`${home}|${use}`;if(m.type!=='simple'||done.has(k))continue;done.add(k);attempt(()=>{const f=wording(dimension(n,m),home,use),fs=limits(home,use).map(([x,v])=>[wording(x,home,use),new Set(v)]);for(let i=0;i<data(home).rows;i++)if(fs.every(([w,on])=>on.has(w(i))))out.add(f(i))})}return out};
+ const dimValues=n=>once(`values|${n}`,()=>{const d=dims[n];if(!d||d.time_grain)return null;let r=null;attempt(()=>{const x=column(d.column);r=(x.k==='col'?values(x):exprValues(x,d.column.split('.')[0]))?.map(v=>typed(x)==='date'?fromDay(v):String(v))});const seen=r&&visible(n);return seen?r.filter(v=>seen.has(v)):r});
  const exprValues=(x,home)=>{const f=compile(x,home),s=new Set;for(let i=0;i<data(home).rows;i++){const v=f(i);if(v!=null)s.add(v)}return [...s].sort((a,b)=>a<b?-1:1)};
  // Share of rows whose key finds no match on the other side
  const orphans=r=>once(`orphans|${r.name}|${r.from_columns}|${r.to_columns}`,()=>{let n=0,k=0;const c=col(r.from,r.from_columns[0]),l=link({from:r.from,to:r.to,fc:r.from_columns,tc:r.to_columns});for(let i=0;i<l.length;i++)if(c.dict?c.v[i]>=0:c.v[i]===c.v[i]){k++;if(l[i]<0)n++}return {missing:n,rows:k}});
@@ -160,4 +177,4 @@ function open(model,tables,lost=new Set,closed=new Set){
  const fieldValues=(t,c)=>once(`fv|${t}|${c}`,()=>{let r=null;attempt(()=>{const x=column(`${t}.${c}`);r=exprValues(x,t).slice(0,2001);if(typed(x)==='date')r=r.map(fromDay)});return r});
  const evalField=(t,c)=>{const x=column(`${t}.${c}`),f=compile(x,t),date=typed(x)==='date';return i=>{const v=f(i);return v==null?null:date?fromDay(v):v}};
  return {query,value,sql,problem,reach,allowed,uses,extent,dimValues,fieldValues,evalField,orphans,fanout,unique,path,field,tree,typed,parts,leaves,metric,attempt,months,check:(text,home)=>attempt(()=>{const x=tree(text,home);joins(home,[],[x]);compile(x,home)}),typeOf:(text,home)=>typed(tree(text,home))}}
-return {open,parse,print,text,split,walk,cell,toDay,fromDay,periodDays,bucket,QueryError,AGGS,BLANK,CLOSED,id}})();
+return {open,parse,print,text,split,walk,cell,toDay,fromDay,periodDays,bucket,QueryError,AGGS,BLANK,CLOSED,FEW,id}})();

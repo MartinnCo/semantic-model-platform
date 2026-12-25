@@ -3,7 +3,7 @@
 A model is served once it has a published version, and always in its latest published version; drafts are never read.
 It only reads, returns totals and never rows of people, and answers this computer only.
 It does not ask for the Studio's login: any program on this computer can read these totals, so never put this port online as it is.
-As nobody is signed in, tables and fields that are closed to some people are closed here to everyone.
+As nobody is signed in, tables and fields that are closed to some people are closed here to everyone, and so is data of which some people see part of the rows.
 
 run.py starts it over HTTP next to the Studio. For AI tools that start servers themselves:  python run.py --mcp-stdio
 """
@@ -22,7 +22,7 @@ USABLE = ("reviewed", "certified")
 INSTRUCTIONS = """Semantic Studio serves KPIs that people have defined and reviewed. Never compute a KPI yourself and never guess a number.
 1. search_metrics finds the model and KPI a question means, in any language. If several fit, or none does, ask the user which one they mean.
 2. describe_metric shows the definition, the dimensions and their values.
-3. query_metric returns the numbers.
+3. query_metric returns the numbers. "hidden": true means the figure is about very few people: say that it is hidden, and never estimate it or work it out from other numbers.
 In the answer, name the KPI, its unit, the period, and its status (reviewed or certified). KPIs of different models are separate: never mix them."""
 
 
@@ -49,7 +49,7 @@ def create_mcp(store, engine=None):
     def run(job, doc, args):
         version = doc["versions"][0]
         try:
-            return engine.run(job, f"{doc['id']}|published", f"{version['v']}|{version['at']}", version["model"], accounts.closed(None), args)
+            return engine.run(job, f"{doc['id']}|published", f"{version['v']}|{version['at']}", version["model"], args, **accounts.sight(None))
         except EngineError as e:
             raise ToolError(str(e)) from e
 

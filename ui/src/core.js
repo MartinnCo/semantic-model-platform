@@ -21,10 +21,12 @@ const closedIn=(d,c)=>!!DATA.get(d.data)?.closed?.some(x=>x===c||x==='*');
 /* For people who only view: numbers and values come from the server, a moment later. The first ask() for a number says "pending", and the page is drawn again when it is there */
 const PENDING='Loading…';let VIEW=null;
 function remote(model,id,view){const local=Engine.open(model,()=>null),got=new Map;let queue=[];
- const send=async()=>{const now=queue.splice(0,200);let l;try{l=await call(`models/${id}/query`,{queries:now.map(x=>x[1])})}catch(e){l=now.map(()=>({error:e.message}))}now.forEach(([k],i)=>got.set(k,l[i].error?l[i]:{rows:new Map(l[i].rows),sql:l[i].sql}));if(queue.length)send();if(E===me)draw(true)};
+ const send=async()=>{const now=queue.splice(0,200);let l;try{l=await call(`models/${id}/query`,{queries:now.map(x=>x[1])})}catch(e){l=now.map(()=>({error:e.message}))}now.forEach(([k],i)=>got.set(k,l[i].error?l[i]:{rows:new Map(l[i].rows.map(([k,v])=>[k,v==='hidden'?NaN:v])),sql:l[i].sql}));if(queue.length)send();if(E===me)draw(true)};
  const look=(m,q={})=>{const x={metric:typeof m==='string'?m:m.name,by:q.by||null,filters:q.filters||[],period:q.period},k=JSON.stringify(x);if(!got.has(k)){got.set(k,{error:PENDING});if(queue.push([k,x])===1)setTimeout(send)}const r=got.get(k);if(r.error)throw new Engine.QueryError(r.error===PENDING?'pending':'server',r.error);return r};
  const reach=(m,d)=>{const t=view.reach[m.name]?.[d];return t?new Engine.QueryError('closed',t):null};
  const me={...local,query:(m,q)=>look(m,q).rows,sql:(m,q)=>look(m,q).sql,reach,allowed:m=>model.dimensions.filter(d=>(!m.dimensions||m.dimensions.includes(d.name))&&!reach(m,d.name)).map(d=>d.name),extent:()=>view.extent,dimValues:n=>view.values[n]??null};return me}
+// What part of the data the numbers on screen stand for, when that is not all of it
+const scopeNote=()=>{const v=viewing()&&VIEW,l=[...(v?.scope||[]).map(s=>s.values.length?`You see ${s.label}: ${s.values.join(', ')}`:`You see no rows by ${s.label}`),...(v?.few?[`Figures about fewer than ${v.few} people are hidden`]:[])];return l.length?`<p class="phu hang" style="flex-wrap:nowrap">${I('lock',14)}<span>${esc(l.join('. '))}.</span></p>`:''};
 const sqlOf=(m,q)=>{let s;return E.attempt(()=>{s=E.sql(m,q)})?.message??s};
 const blankModel=(label,description='')=>({spec_version:'0.2',name:snake(label)||'model',label,version:'0.1.0',description,datasets:[],relationships:[],dimensions:[],metrics:[],dashboards:[],questions:[],connections:[],units:['%','USD','VND','people','hours']});
 // Groups and units: names shared by KPIs, kept in the model so that an unused one stays. % is built in, because it changes how numbers are shown
@@ -70,11 +72,12 @@ const years=()=>{const x=E.extent();if(!x)return [];const a=+Engine.fromDay(x[0]
 const period=()=>{const y=years();if(S.period!=='all'&&!y.includes(S.period))S.period=y.at(-1)||'all';return S.period};
 const periodName=p=>p==='all'||!p?'all dates':/^\d{4}-\d\d$/.test(p)?monthName(p):p.replace(/(\d{4})-(Q\d)/,'$2 $1'),MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],monthName=k=>`${MONTHS[k.slice(5)-1]} ${k.slice(0,4)}`;
 const short=v=>{const a=Math.abs(v);return a>=1e9?num(v/1e9,1)+'B':a>=1e6?num(v/1e6,1)+'M':a>=1e5?num(v/1e3,0)+'K':num(v,a<100&&!Number.isInteger(v)?1:0)};
-const show=(m,v)=>v==null?'–':m.unit==='%'?num(v*100,1)+'%':num(v,Math.abs(v)<10&&!Number.isInteger(+v.toFixed(6))?2:Math.abs(v)<1000&&!Number.isInteger(+v.toFixed(6))?1:0),unit=m=>m.unit&&m.unit!=='%'?' '+m.unit:'';
+// NaN: the server hides this figure, because it is about too few people
+const known=v=>v!=null&&v===v,show=(m,v)=>v==null?'–':v!==v?'Hidden':m.unit==='%'?num(v*100,1)+'%':num(v,Math.abs(v)<10&&!Number.isInteger(+v.toFixed(6))?2:Math.abs(v)<1000&&!Number.isInteger(+v.toFixed(6))?1:0),unit=m=>m.unit&&m.unit!=='%'?' '+m.unit:'';
 // Ask the engine; a problem becomes text instead of an exception
 const ask=(m,q)=>{try{return {rows:E.query(m,q),value:q.by?null:E.query(m,q).get('')??null}}catch(e){if(!(e instanceof Engine.QueryError))throw e;return {error:e.message,code:e.code,at:e.at,pending:e.code==='pending'}}};
 const keyName=(dim,k)=>{const d=dimOf(dim);if(d?.time_grain==='month')return monthName(k);if(d?.time_grain==='quarter')return k.replace(/(\d{4})-(Q\d)/,'$2 $1');if(k===Engine.BLANK)return 'Empty';const [t,c]=(d?.column||'.').split('.');return fieldOf(t,c)?.values?.[k]||k};
-const against=(m,q)=>{const p=q.period,prev=/^\d{4}$/.test(p)&&String(p-1);if(!prev||!years().includes(prev))return '';const a=ask(m,q).value,b=ask(m,{...q,period:prev}).value;if(a==null||b==null)return '';const d=a-b;return Math.abs(d)<1e-9?`Unchanged from ${prev}`:`${d>0?'Up':'Down'} ${m.unit==='%'?num(Math.abs(d)*100,1)+' pts':show(m,Math.abs(d))} from ${prev}`};
+const against=(m,q)=>{const p=q.period,prev=/^\d{4}$/.test(p)&&String(p-1);if(!prev||!years().includes(prev))return '';const a=ask(m,q).value,b=ask(m,{...q,period:prev}).value;if(!known(a)||!known(b))return '';const d=a-b;return Math.abs(d)<1e-9?`Unchanged from ${prev}`:`${d>0?'Up':'Down'} ${m.unit==='%'?num(Math.abs(d)*100,1)+' pts':show(m,Math.abs(d))} from ${prev}`};
 const slicesFor=m=>{const all=Object.entries(S.slices).filter(([,v])=>v),ok=all.filter(([d])=>dimOf(d)&&!E.reach(m,d));return {filters:ok.map(([dim,v])=>({dim,values:[v]})),skipped:all.filter(x=>!ok.includes(x)).map(([d])=>dimOf(d)?.label||d)}};
 
 /* ---------- checks ---------- */
