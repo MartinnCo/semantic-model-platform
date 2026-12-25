@@ -1,0 +1,14 @@
+/* Semantic Studio tokens, from the owner's reference image of 2026-12-24. light-dark(light, dark); switch with <html data-theme="light|dark">.
+   Language rule: all interface text, documents, code comments and data are in English. Only the chat with the owner is in Vietnamese.
+   Extracted from src/style.css: edit that file first.
+   --nen background, --mat surfaces, --chu text, --ke borders, --nhan accent, --sang bright cyan, --cot chart bars, --xam gray,
+   --day links, --quang glow, --dat passed, --canh warning, --loi error, --bao banner, --bo radius, --nhanh duration */
+:root{color-scheme:dark;
+--nen:light-dark(#f2f6f7,#020509);--mat:light-dark(#fbfdfd,#050a10);--mat-2:light-dark(#ffffff,#0a121a);--mat-3:light-dark(#e3ebee,#111c26);
+--chu:light-dark(#08141a,#f1f5f7);--chu-2:light-dark(#4b5c66,#97a5b0);--ke:light-dark(#d5e0e4,#16232d);--ke-2:light-dark(#b4c5cb,#2a3f4c);
+--nhan:light-dark(#00717c,#00d5e4);--sang-1:light-dark(#00c9d8,#00d5e4);--sang-2:light-dark(#35dfea,#4fe9f3);--nhan-chu:#021317;--nhan-mo:light-dark(#00a6b51c,#00d5e41a);--nhan-ke:light-dark(#6db8bf,#0d6670);--cot:light-dark(#0095a3,#14a9b8);--xam:light-dark(#8696a0,#5d6c78);
+--fact:light-dark(#e0f4f6,#07202a);--fact-ke:light-dark(#8cc9d0,#12505c);--day:light-dark(#5aa3ac,#3b7f8b);--quang:light-dark(#00c9d840,#00d5e440);--orb:light-dark(#c4f1f4,#03303a);--cham-nen:light-dark(#c9d7dc,#1c2c38);
+--dat:light-dark(#0a7a48,#4ade9c);--canh:light-dark(#8f5600,#f7b84b);--loi:light-dark(#c02a26,#ff7a76);--loi-mo:light-dark(#c02a2612,#ff7a7614);--bao:light-dark(#fff2d6,#2a1d05);
+--serif:"Noto Serif Display",Georgia,serif;--sans:Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+--bo:6px;--bo-the:12px;--nhanh:160ms}
+:root[data-theme=light]{color-scheme:light}

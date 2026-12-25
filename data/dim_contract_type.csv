@@ -1,0 +1,5 @@
+﻿contract_type_id,contract_type_name,max_term_months
+CT01,Probation,2
+CT02,Fixed-term,36
+CT03,Permanent,
+CT04,Task-based,12

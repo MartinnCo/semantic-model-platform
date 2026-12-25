@@ -1,3 +1,180 @@
-# semantic-model-platform
-semantic-model-platform
-# Semantic model platform
+# Semantic Studio
+
+A no-code and low-code studio for semantic models, between your data and BI or AI tools. Bring any CSV or Excel files, join them, define KPIs, and get dashboards, checks, impact analysis and answers. The HR and retail sales models are only samples: both can be deleted.
+
+Language rule: everything in this project is in English (screens, documents, code, data, labels). Only the chat with the owner is in Vietnamese.
+
+## Run it on your computer
+
+Needs Python 3.10 or later.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          (macOS, Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+python run.py
+```
+
+The browser opens at `http://127.0.0.1:5050`. Models and tables are kept in one SQLite file, by default in `%LOCALAPPDATA%\SemanticStudio`. To move a model from the web version, export it there and import it here.
+
+**Connect PostgreSQL:** copy `.env.example` to `.env`, write the password after `STUDIO_DB_PASSWORD=` and restart. In the Studio open Data, choose PostgreSQL, and enter server, database and user. Use a database user that may only read. The Studio copies the chosen tables (up to 2,000,000 rows each); "Update data" reads them again and warns before anything breaks.
+
+**Chatbot (optional):** install the language model once, then restart the Studio. It takes about 0.2 GB of disk, runs on the processor and needs no graphics card.
+
+```
+pip install -r requirements-assistant.txt
+python -m api.assistant
+python tests/assistant_eval.py
+```
+
+The model only finds which KPI and dimension a question means, in English or Vietnamese. When it is not sure, the Studio asks. The engine computes every number. Without the model, questions are matched by words.
+
+If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a folder on another drive.
+
+**Safety:** the server answers this computer only and has no login. Do not put it online as it is.
+
+| Folder or file | Job |
+|---|---|
+| `run.py` | Starts the server and opens the browser |
+| `api/app.py` | Flask routes: storage, sources, and the page itself |
+| `api/storage.py` | SQLite file with models and tables |
+| `api/postgres.py` | Lists and reads PostgreSQL tables, read-only |
+| `api/assistant.py` | Finds the KPI a question means, with a Hugging Face model |
+| `api/packing.py` | Table format shared with the browser |
+
+## Open it without a server
+
+Open `ui/index.html` in a browser. To rebuild it after a change:
+
+```
+pip install pyyaml
+python ui/build.py
+```
+
+- **Models:** create, copy, export with data, import, delete. Models and data are stored in the browser (IndexedDB), not uploaded.
+- **Data:** add several CSV or Excel files at once or paste cells, then replace or append rows later. Database connections need the local server. Passwords are never stored in a model, only the name of the variable that holds them.
+- **KPIs:** from a table, a ratio, a formula over KPIs, or a monthly average. Every change is recalculated at once and can be undone.
+- **Ask:** without the local server, questions are matched by words.
+
+| File in `ui/src/` | Job |
+|---|---|
+| `engine.js` | Computes KPIs from any model, writes DuckDB SQL, refuses joins that double count |
+| `data.js` | Reads CSV and Excel, detects types, stores tables |
+| `database.js` | PostgreSQL screens, used with the local server |
+| `core.js` | Open model, undo, checks, suggestions, impact, import and export |
+| `visuals.js`, `screens.js`, `dialogs.js`, `app.js` | Charts, screens, forms, events |
+
+## Next
+
+An online trial (GitHub Pages for the front end, PythonAnywhere for the API). Login is needed before any real data goes online.
+
+## Third-party software and services
+
+KPIs are computed in the browser. The backend stores models and reads databases.
+
+**In use now**
+
+| Name | Used for | Runs where | Data it receives |
+|---|---|---|---|
+| Flask 3 (BSD) | The API | Your computer | None sent out |
+| Waitress 3 (ZPL) | Web server that runs Flask | Your computer | None sent out |
+| psycopg 3 (LGPL) | PostgreSQL driver | Your computer | Connects only to the database you enter |
+| PostgreSQL | Data source | Where your database runs | Read-only queries |
+| python-dotenv 1 (BSD) | Reads `.env` | Your computer | None sent out |
+| SQLite (public domain, part of Python) | Stores models and tables | Your computer | None sent out |
+| paraphrase-multilingual-MiniLM-L12-v2 (Apache 2.0) | Language model of the chatbot, optional | Your computer; downloaded once from huggingface.co | Questions stay on your computer |
+| fastembed and ONNX Runtime (Apache 2.0, MIT) | Run the language model, optional | Your computer | None sent out |
+| Google Fonts | Loads Inter, Noto Serif Display and JetBrains Mono. System fonts take over when offline | External call from the browser | A normal web request (IP address, browser), no model data |
+| Python 3.10+ | Scripts that make the sample data and build the page | Your computer | None sent out |
+| PyYAML 6 (MIT) | Reads the model files in `scripts/check_model.py` and `ui/build.py` | Your computer | None sent out |
+| DuckDB 2 (MIT) | Checks the engine's answers, in tests only | Your computer | None sent out |
+| Node.js 22 (MIT) | Runs the engine outside the browser, in tests only | Your computer | None sent out |
+
+The page has no JavaScript libraries: the engine, charts and Excel reader are our own code.
+
+**Planned for the backend, not in use yet**
+
+| Name | Planned for | Status |
+|---|---|---|
+| DuckDB (MIT) | Runs KPI queries on the server | Proposed |
+| GitHub Pages | Hosts the front end for the online trial | Decided, after the local version is stable |
+| PythonAnywhere | Hosts the API and its storage for the online trial | Decided, after the local version is stable |
+
+Update this section whenever a package or service is added or removed.
+
+## Sample data
+
+
+HR (`data/`): 11 CSV tables covering 36 months, January 2024 to December 2026. All people and organizations are fictional. Python 3.10 or later, no packages needed.
+
+```
+python scripts/generate_data.py
+python scripts/validate_data.py --json kpi_baseline.json
+```
+
+`generate_data.py` accepts `--seed`, `--employees` (headcount at the start) and `--out`. `validate_data.py` exits with code 1 if the data has errors.
+
+Retail sales (`samples/sales/`): 5 tables, January 2025 to December 2026, made by `python scripts/generate_sales.py`. To try an import, add these five files to a new model.
+
+## Model format
+
+`models/hr.yaml` declares 11 tables, 20 relationships, 11 dimensions and 20 KPIs, plus 7 hidden helper KPIs. To change a calculation, edit `metrics`, then run:
+
+```
+pip install pyyaml
+python scripts/check_model.py
+```
+
+Beyond the usual parts, a model can hold calculated fields (`expression` on a column), time dimensions (`time_grain`), `dashboard` and `questions`.
+
+`validate_data.py` computes `kpi_baseline.json` on its own, without reading the YAML. A changed calculation must be changed in both places.
+
+## Test the API
+
+```
+pip install pytest
+python -m pytest tests
+```
+
+The PostgreSQL tests are skipped unless the variables named at the top of `tests/test_api.py` are set.
+
+## Test the engine
+
+Needs Node.js and `pip install duckdb pyyaml`. Compares the engine's answers with DuckDB running the SQL that the engine writes.
+
+```
+python tests/engine_check.py models/hr.yaml data
+python tests/engine_check.py models/sales.yaml samples/sales
+```
+
+Last run, 2026-12-24: 1,904 HR and 978 sales queries, no differences.
+
+## HR KPI definitions (approved 2026-12-24)
+
+"In the period" means from 1 January to the report date. "Average headcount" is the mean of the month-end headcounts in the period.
+
+| KPI | Calculation |
+|---|---|
+| headcount, female_headcount, female_ratio | Distinct employees on the report date |
+| average_age, average_tenure_years | Average on the report date |
+| postgraduate_ratio | Employees with a master's degree or doctorate / headcount |
+| new_hires, departures, transfers | Movements in the period |
+| net_growth | New hires - departures, transfers excluded |
+| turnover_rate | Departures in the period / average headcount |
+| first_year_departure_ratio | Departures before 12 months of service / all departures |
+| days_worked, leave_days | Total in the period |
+| average_monthly_overtime_hours | Overtime hours per employee per month |
+| absence_rate | Absence days / standard workdays |
+| training_enrollments, employees_trained | Enrollments; distinct employees |
+| average_training_hours | Hours attended / average headcount |
+| training_completion_rate | Completed enrollments / all enrollments |
+
+**Org unit rule (owner's decision, 2026-12-24):** past months count for the org unit each employee is in now, or was in last if they left. The facts carry this unit in `current_org_unit_id`, so per-unit history changes when someone moves. Transfers are the exception: they count for the unit the person left. Company totals are not affected.
+
+**Status:** the chatbot answers only with reviewed or certified KPIs and shows the status.
+
+## Limits of the HR sample
+
+- Public holidays are approximate.
+- Attendance only covers people still employed at month end, so the last month of people who left is missing.
+- The org structure does not change during the 36 months.

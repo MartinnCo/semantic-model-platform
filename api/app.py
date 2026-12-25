@@ -1,0 +1,130 @@
+"""Flask application. It answers this computer only; there is no login yet."""
+import json
+import os
+from pathlib import Path
+
+import psycopg
+from flask import Flask, Response, abort, jsonify, request
+
+from . import postgres
+from .assistant import Assistant, NotReady, model_folder
+from .storage import KINDS, Storage
+
+PAGE = Path(__file__).resolve().parent.parent / "ui/index.html"
+
+
+def data_folder():
+    if os.environ.get("STUDIO_DATA"):
+        return Path(os.environ["STUDIO_DATA"])
+    # Not in the project folder: OneDrive would lock and copy the database while it is in use
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "SemanticStudio" if base else Path.home() / ".local/share/semantic-studio"
+
+
+def create_app(folder=None, hosts=("127.0.0.1", "localhost")):
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
+    folder = folder or data_folder()
+    store, assistant = Storage(folder), Assistant(model_folder(folder))
+
+    @app.before_request
+    def only_this_computer():
+        """Other websites open in the same browser must not reach the API."""
+        if request.host.rsplit(":", 1)[0] not in hosts:
+            abort(403, "Unknown host")
+        if request.path.startswith("/api/") and request.headers.get("X-Studio") != "1":
+            abort(403, "Missing X-Studio header")
+
+    @app.errorhandler(postgres.SourceError)
+    def source_error(e):
+        return jsonify(error=str(e)), 422
+
+    @app.errorhandler(psycopg.Error)
+    def database_error(e):
+        app.logger.warning("Database error: %s", e)
+        return jsonify(error=f"The database reported: {str(e).splitlines()[0]}"), 422
+
+    @app.errorhandler(403)
+    @app.errorhandler(404)
+    @app.errorhandler(413)
+    @app.errorhandler(415)
+    @app.errorhandler(400)
+    @app.errorhandler(500)
+    def failed(e):
+        return jsonify(error=getattr(e, "description", "Unexpected error")), getattr(e, "code", 500)
+
+    @app.get("/")
+    def page():
+        """The front end, told by a meta tag where the API is. It can also be hosted elsewhere."""
+        html = PAGE.read_text(encoding="utf-8").replace("<head>", '<head>\n<meta name="studio-api" content="/api">', 1)
+        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
+
+    @app.get("/api/health")
+    def health():
+        return jsonify(ok=True, connectors=["postgresql"], assistant=assistant.installed())
+
+    def check(kind):
+        if kind not in KINDS:
+            abort(404, "Unknown kind")
+
+    @app.get("/api/store/<kind>")
+    def listing(kind):
+        check(kind)
+        if kind == "tables":
+            return jsonify(store.keys(kind))
+        return Response(b"[" + b",".join(store.all(kind)) + b"]", mimetype="application/json")
+
+    @app.get("/api/store/<kind>/<key>")
+    def read(kind, key):
+        check(kind)
+        body = store.get(kind, key)
+        return Response(body, mimetype="application/json") if body else abort(404, "Not stored")
+
+    @app.put("/api/store/<kind>/<key>")
+    def write(kind, key):
+        check(kind)
+        body = request.get_data()
+        try:
+            good = isinstance(json.loads(body), dict)
+        except ValueError:
+            good = False
+        if not good:
+            abort(400, "The body must be a JSON object")
+        store.put(kind, key, body)
+        return "", 204
+
+    @app.delete("/api/store/<kind>/<key>")
+    def drop(kind, key):
+        check(kind)
+        store.drop(kind, key)
+        return "", 204
+
+    def connection(body):
+        c = body.get("connection")
+        if not isinstance(c, dict):
+            abort(400, "connection is missing")
+        if c.get("type") != "postgresql":
+            raise postgres.SourceError("Only PostgreSQL can be read so far")
+        return c
+
+    @app.post("/api/sources/tables")
+    def source_tables():
+        return jsonify(postgres.list_tables(connection(request.get_json())))
+
+    @app.post("/api/sources/read")
+    def source_read():
+        body = request.get_json()
+        return jsonify(postgres.read_table(connection(body), str(body.get("schema")), str(body.get("table"))))
+
+    @app.post("/api/assistant/match")
+    def assistant_match():
+        body = request.get_json()
+        items = body.get("items")
+        if not isinstance(items, dict) or not isinstance(body.get("question"), str):
+            abort(400, "question and items are needed")
+        try:
+            return jsonify(assistant.match(body["question"][:500], {str(k): [str(t)[:300] for t in v if t] for k, v in items.items()}))
+        except NotReady:
+            return jsonify(error="The language model is not installed"), 503
+
+    return app
