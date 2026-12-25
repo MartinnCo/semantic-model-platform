@@ -13,14 +13,21 @@ START, END = date(2024, 1, 1), date(2026, 12, 31)
 FOREVER = date(9999, 12, 31)
 ONE_DAY = timedelta(days=1)
 
-SURNAMES = ["Nguyen", "Tran", "Le", "Pham", "Hoang", "Phan", "Vu", "Dang", "Bui", "Do", "Ho", "Ngo", "Duong", "Ly"]
+SURNAMES = ["Smith", "Jones", "Taylor", "Brown", "Wilson", "Evans", "Walker", "Wright", "Hall", "Green", "Baker", "Cooper", "Ward", "Reed"]
 SURNAME_WEIGHTS = [38, 11, 9, 7, 5, 5, 4, 3, 3, 3, 2, 2, 2, 1]
 GIVEN_NAMES = {
-    "MALE": (["Van", "Duc", "Minh", "Quang", "Huu", "Tuan"],
-             ["An", "Binh", "Cuong", "Dung", "Hai", "Hung", "Khoa", "Long", "Nam", "Phuc", "Son", "Thanh", "Tuan", "Viet"]),
-    "FEMALE": (["Thi", "Ngoc", "Thu", "Minh", "Phuong", "Thanh"],
-               ["Anh", "Chi", "Dung", "Giang", "Ha", "Huong", "Lan", "Linh", "Mai", "Nga", "Oanh", "Thao", "Trang", "Yen"]),
+    "MALE": (["James", "Lee", "John", "Mark", "Paul", "Scott"],
+             ["Adam", "Ben", "Chris", "Daniel", "Edward", "Frank", "George", "Henry", "Jack", "Luke", "Oliver", "Peter", "Simon", "Thomas"]),
+    "FEMALE": (["Ann", "Grace", "Jane", "Marie", "Rose", "Louise"],
+               ["Alice", "Beth", "Clara", "Diana", "Emma", "Fiona", "Hannah", "Julia", "Karen", "Laura", "Megan", "Nora", "Olivia", "Sarah"]),
 }
+
+
+def full_name(r, middle, given):
+    surname, second, first = r.choices(SURNAMES, SURNAME_WEIGHTS)[0], r.choice(middle), r.choice(given)
+    return f"{first} {second} {surname}"
+
+
 # (code, center, share of workforce, share of women, departments)
 CENTERS = [
     ("SW", "Software Center", 1.7, .28, ["Web Development", "Mobile Development", "Quality Assurance", "Product Design"]),
@@ -132,7 +139,7 @@ class Simulation:
         middle, given = GIVEN_NAMES[gender]
         grade = GRADE[job_title]
         code = f"EMP{len(self.employees) + 1:05d}"
-        e = dict(employee_code=code, full_name=f"{r.choices(SURNAMES, SURNAME_WEIGHTS)[0]} {r.choice(middle)} {r.choice(given)}", gender=gender,
+        e = dict(employee_code=code, full_name=full_name(r, middle, given), gender=gender,
                  birth_date=hired - timedelta(days=int(age * 365.25) + r.randrange(365)), hire_date=hired,
                  education_level=r.choices(EDUCATION, [5, 12, 66, 16, 1] if grade < 5 else [0, 0, 45, 48, 7])[0],
                  org_unit_id=org_unit, job_title_id=job_title, task_based=grade == 1 and r.random() < .2, left=None)

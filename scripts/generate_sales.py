@@ -9,9 +9,9 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
-STORES = [("ST01", "Riverside", "Hanoi", "North"), ("ST02", "Old Town", "Hanoi", "North"), ("ST03", "Harbour", "Hai Phong", "North"),
-          ("ST04", "Marble Hill", "Da Nang", "Central"), ("ST05", "Citadel", "Hue", "Central"), ("ST06", "Central Park", "Ho Chi Minh City", "South"),
-          ("ST07", "Garden Mall", "Ho Chi Minh City", "South"), ("ST08", "Delta", "Can Tho", "South")]
+STORES = [("ST01", "Riverside", "Leeds", "North"), ("ST02", "Old Town", "Leeds", "North"), ("ST03", "Harbour", "Liverpool", "North"),
+          ("ST04", "Marble Hill", "Birmingham", "Central"), ("ST05", "Citadel", "Nottingham", "Central"), ("ST06", "Central Park", "London", "South"),
+          ("ST07", "Garden Mall", "London", "South"), ("ST08", "Delta", "Bristol", "South")]
 PRODUCTS = [("Kitchen", ["Kettle", 32, "Rice Cooker", 58, "Knife Set", 41, "Blender", 47, "Frying Pan", 26]),
             ("Home", ["Desk Lamp", 24, "Floor Rug", 79, "Wall Clock", 19, "Throw Pillow", 14, "Storage Box", 11]),
             ("Electronics", ["Headphones", 88, "Power Bank", 29, "Smart Plug", 17, "Bluetooth Speaker", 63, "Webcam", 45]),

@@ -26,6 +26,8 @@ python scripts/load_postgres.py
 node tests/postgres_check.js --save
 ```
 
+Tables that already exist stop the load. `python scripts/load_postgres.py --replace` drops the tables of this model, and only those, then loads them again.
+
 **Chatbot (optional):** install the language model once, then restart the Studio. It takes about 0.2 GB of disk, runs on the processor and needs no graphics card.
 
 ```
@@ -34,7 +36,7 @@ python -m api.assistant
 python tests/assistant_eval.py
 ```
 
-Measured on a Windows laptop on 2026-12-25 with 80 English and Vietnamese questions: 42 answered with the right KPI, 32 asked back with the right KPI among the choices, 6 asked back without it, 0 wrong. The margin was set on these questions, so expect some wrong picks on new ones.
+Measured on a Windows laptop on 2026-12-25 with 80 English and Vietnamese questions: 43 answered with the right KPI, 32 asked back with the right KPI among the choices, 5 asked back without it (3 of those have no matching KPI), 0 wrong. The margin and some synonyms were set on these questions, so expect some wrong picks on new ones.
 
 The model only finds which KPI and dimension a question means, in English or Vietnamese. When it is not sure, the Studio asks. The engine computes every number. Without the model, questions are matched by words.
 
@@ -63,7 +65,7 @@ python ui/build.py
 - **Models:** create, copy, export with data, import, delete. Models and data are stored in the browser (IndexedDB), not uploaded.
 - **Data:** add several CSV or Excel files at once or paste cells, then replace or append rows later. Database connections need the local server. Passwords are never stored in a model, only the name of the variable that holds them.
 - **KPIs:** from a table, a ratio, a formula over KPIs, or a monthly average. Every change is recalculated at once and can be undone.
-- **Ask:** without the local server, questions are matched by words.
+- **Ask:** the round button at the bottom right of every screen. Each model has its own conversation and answers only from its own KPIs. When a question is not clear it offers KPIs to choose from, and it can remember your word as another name for that KPI. Common Vietnamese words are understood; answers are in English. Without the local server, questions are matched by words.
 
 | File in `ui/src/` | Job |
 |---|---|
@@ -72,6 +74,7 @@ python ui/build.py
 | `database.js` | PostgreSQL screens, used with the local server |
 | `core.js` | Open model, undo, checks, suggestions, impact, import and export |
 | `visuals.js`, `screens.js`, `dialogs.js`, `app.js` | Charts, screens, forms, events |
+| `assistant.js` | Ask: understands a question, one conversation per model |
 
 ## Next
 
@@ -91,6 +94,7 @@ KPIs are computed in the browser. The backend stores models and reads databases.
 | PostgreSQL | Data source | Where your database runs | Read-only queries |
 | python-dotenv 1 (BSD) | Reads `.env` | Your computer | None sent out |
 | SQLite (public domain, part of Python) | Stores models and tables | Your computer | None sent out |
+| simple-icons 16 (CC0) | Marks of PostgreSQL, MySQL, Databricks, Snowflake and BigQuery on the connector buttons | Copied into `ui/src/visuals.js` | None sent out |
 | paraphrase-multilingual-MiniLM-L12-v2 (Apache 2.0) | Language model of the chatbot, optional | Your computer; downloaded once from huggingface.co | Questions stay on your computer |
 | fastembed and ONNX Runtime (Apache 2.0, MIT) | Run the language model, optional | Your computer | None sent out |
 | Google Fonts | Loads Inter, Noto Serif Display and JetBrains Mono. System fonts take over when offline | External call from the browser | A normal web request (IP address, browser), no model data |
@@ -152,6 +156,7 @@ The PostgreSQL tests are skipped unless the variables named at the top of `tests
 Needs Node.js and `pip install duckdb pyyaml`. Compares the engine's answers with DuckDB running the SQL that the engine writes.
 
 ```
+node tests/ui_logic.js
 python tests/engine_check.py models/hr.yaml data
 python tests/engine_check.py models/sales.yaml samples/sales
 ```

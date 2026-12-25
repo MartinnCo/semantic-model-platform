@@ -1,7 +1,8 @@
 """Copy the CSV files of a sample model into an empty PostgreSQL database.
 
 Run:  python scripts/load_postgres.py [--model models/hr.yaml] [--data data] [--host localhost:5433] [--database semantic_model_platform] [--user postgres]
-The password comes from STUDIO_DB_PASSWORD in .env. Everything loads or nothing does, and a table that already exists stops the load.
+The password comes from STUDIO_DB_PASSWORD in .env. Everything loads or nothing does. A table that already exists stops the load;
+with --replace the tables of this model, and only those, are dropped and loaded again.
 """
 import argparse
 import csv
@@ -49,9 +50,13 @@ if __name__ == "__main__":
     p.add_argument("--host", default="localhost:5433")
     p.add_argument("--database", default="semantic_model_platform")
     p.add_argument("--user", default="postgres")
+    p.add_argument("--replace", action="store_true")
     a = p.parse_args()
     load_dotenv(root / ".env")
     host, _, port = a.host.partition(":")
+    model = yaml.safe_load(a.model.read_text(encoding="utf-8"))
     with psycopg.connect(host=host, port=port or 5432, dbname=a.database, user=a.user, password=os.environ.get("STUDIO_DB_PASSWORD")) as db:
-        for table, rows in load(db, yaml.safe_load(a.model.read_text(encoding="utf-8")), a.data).items():
+        if a.replace:
+            db.execute(SQL("DROP TABLE IF EXISTS {}").format(names(d["source"] for d in model["datasets"])))
+        for table, rows in load(db, model, a.data).items():
             print(f"{table}: {rows:,} rows")
