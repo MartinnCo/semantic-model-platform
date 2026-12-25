@@ -98,6 +98,7 @@ python ui/build.py
 - **Models:** create, copy, export with data, import, delete. Models and data are stored in the browser (IndexedDB), not uploaded.
 - **Data:** add several CSV or Excel files at once or paste cells, then replace or append rows later. Database connections need the local server. Passwords are never stored in a model, only the name of the variable that holds them.
 - **KPIs:** from a table, a ratio, a formula over KPIs, or a monthly average. Every change is recalculated at once and can be undone.
+- **Shared lists:** Governance > Shared lists holds the KPI groups, units and dimensions of a model. Add, rename or remove one there and every KPI follows. Groups and units can also be added while editing a KPI.
 - **Ask:** the round button at the bottom right of every screen. Each model has its own conversation and answers only from its own KPIs. When a question is not clear it offers KPIs to choose from, and it can remember your word as another name for that KPI. Common Vietnamese words are understood; answers are in English. Without the local server, questions are matched by words.
 
 | File in `ui/src/` | Job |
