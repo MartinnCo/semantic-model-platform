@@ -58,6 +58,8 @@ No serif below 17px: the strokes become too thin.
 - Content pages are at most 1320px wide.
 - Model: 240px list, diagram, 364px properties. On phones the properties become a bottom sheet.
 - KPI: 272px list, definition, 404px result.
+- Dashboard: a grid of 12 columns with 48px rows. In edit mode each card has a grip (six dots), a chart type list, edit and remove, and a corner to resize. Grip and corner also work with the arrow keys. A cyan line shows where a dragged card lands. On phones cards take the full width, except small numbers, which stand two in a row.
+- Dashboards of a model are a row of tabs above the period, in the order the owner chose.
 - Charts use one cyan; a second series uses gray. Never two axes.
 - Ask: a round button at the bottom right of every screen opens a panel for the current model. On phones the panel fills the screen. Escape closes it.
 - Sign in: a full page with the monogram, a serif heading and one form, no decoration. The account button sits at the right of the header, also on phones.
