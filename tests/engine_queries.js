@@ -1,5 +1,6 @@
 // Runs many queries through the engine and writes the answers, checked against DuckDB by engine_check.py
 const fs=require('fs'),path=require('path');const [,,modelFile,dataDir,out]=process.argv;
+globalThis.document={querySelector:()=>null}; // data.js looks for the server's meta tag
 eval(['engine','data'].map(f=>fs.readFileSync(`${__dirname}/../ui/src/${f}.js`,'utf8')).join('\n')+';Object.assign(globalThis,{Engine,parseCsv,toTable})');
 const M=JSON.parse(fs.readFileSync(modelFile)),T={};for(const d of M.datasets)T[d.name]=toTable(parseCsv(fs.readFileSync(`${dataDir}/${d.source}.csv`,'utf8'))).data;
 for(const d of M.datasets)for(const c of d.columns)if(!c.expression){const t=T[d.name].cols[c.name].type;if(t!==c.type&&!(c.type==='decimal'&&t==='integer'))console.log('type',d.name,c.name,c.type,t)}

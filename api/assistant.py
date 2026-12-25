@@ -52,6 +52,11 @@ class Assistant:
         size = sum(x * x for x in v) ** 0.5 or 1
         return tuple(x / size for x in v)
 
+    def closeness(self, question, text):
+        """How near two texts are in meaning, 100 is the same."""
+        asked = " ".join(TIME.sub(" ", question).split()) or question
+        return round(100 * sum(a * b for a, b in zip(self.vector(asked), self.vector(text))))
+
     def match(self, question, items):
         """items: {id: [name, other names, description]}. Returns the item that is clearly meant, or the likely ones."""
         self.load()

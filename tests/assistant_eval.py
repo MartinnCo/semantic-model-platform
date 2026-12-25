@@ -3,6 +3,7 @@
 Run after "python -m api.assistant":  python tests/assistant_eval.py
 A wrong pick is worse than asking back, so the script fails only on too many wrong picks.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -39,8 +40,50 @@ QUESTIONS = {
         ("How many products come back?", "return_rate"), ("Tỷ lệ trả hàng?", "return_rate"),
         ("Who won the football match?", None)]}
 
+# Written after the thresholds were set and never used to tune them, so this is the honest measure
+UNSEEN = {
+    "hr": [
+        ("What is the size of our workforce?", "headcount"), ("Công ty hiện có bao nhiêu người?", "headcount"),
+        ("Number of female staff", "female_headcount"), ("Số lượng nhân viên nữ?", "female_headcount"),
+        ("What percentage quit?", "turnover_rate"), ("Tỷ lệ nghỉ việc là bao nhiêu?", "turnover_rate"),
+        ("How many employees resigned?", "departures"), ("Số nhân viên thôi việc?", "departures"),
+        ("How many newcomers joined us?", "new_hires"), ("Có bao nhiêu nhân viên mới?", "new_hires"),
+        ("Did the workforce grow or shrink?", "net_growth"), ("Nhân sự tăng ròng bao nhiêu?", "net_growth"),
+        ("Share of staff with a master's degree or higher?", "postgraduate_ratio"), ("Tỷ lệ nhân viên có bằng sau đại học?", "postgraduate_ratio"),
+        ("How many hours of training did each person get?", "average_training_hours"), ("Mỗi người được đào tạo bao nhiêu giờ?", "average_training_hours"),
+        ("How many people attended training?", "employees_trained"), ("Bao nhiêu người đã tham gia đào tạo?", "employees_trained"),
+        ("Total working days", "days_worked"), ("Tổng số ngày công?", "days_worked"),
+        ("Who is the president of France?", None), ("Hôm nay ăn gì?", None)],
+    "sales": [
+        ("What was our turnover last year?", "revenue"), ("Tổng tiền bán hàng?", "revenue"),
+        ("Number of orders", "orders"), ("Số lượng đơn đặt hàng?", "orders"),
+        ("Quantity sold", "units_sold"), ("Số lượng hàng đã bán?", "units_sold"),
+        ("Average basket value", "average_order_value"), ("Trung bình mỗi đơn bao nhiêu tiền?", "average_order_value"),
+        ("What percentage of revenue is profit?", "gross_margin"), ("Biên lợi nhuận là bao nhiêu?", "gross_margin"),
+        ("What revenue are the stores supposed to reach?", "sales_target"), ("Mục tiêu doanh số là bao nhiêu?", "sales_target"),
+        ("What share of the target did we achieve?", "target_attainment"), ("Đạt bao nhiêu phần trăm chỉ tiêu?", "target_attainment"),
+        ("What percentage of goods are sent back?", "return_rate"), ("Khách trả lại hàng nhiều không?", "return_rate"),
+        ("Thời tiết ngày mai thế nào?", None)]}
+
+
+def catalog(name):
+    metrics = yaml.safe_load((ROOT / f"models/{name}.yaml").read_text(encoding="utf-8"))["metrics"]
+    return {m["name"]: [m["label"], *m.get("synonyms", []), m.get("description", "")] for m in metrics if not m.get("hidden")}
+
+
 load_dotenv(ROOT / ".env")
 assistant = Assistant(model_folder(data_folder()))
+if "--scores" in sys.argv:
+    # One line per question: closeness x 100 to every text of every KPI, to tune the rules without the model
+    assistant.load()
+    for name in QUESTIONS:
+        items = catalog(name)
+        print("KPIS", name, json.dumps({k: len([t for t in v if t]) for k, v in items.items()}, separators=(",", ":")))
+        for part, questions in (("seen", QUESTIONS), ("unseen", UNSEEN)):
+            for question, expected in questions[name]:
+                print(part, name, json.dumps([question, expected, [[assistant.closeness(question, t) for t in v if t] for v in items.values()]], ensure_ascii=False, separators=(",", ":")))
+    sys.exit()
+
 count = {"right": 0, "asked, right one offered": 0, "asked, right one missing": 0, "wrong": 0}
 for name, questions in QUESTIONS.items():
     metrics = yaml.safe_load((ROOT / f"models/{name}.yaml").read_text(encoding="utf-8"))["metrics"]
