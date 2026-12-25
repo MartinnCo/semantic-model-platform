@@ -2,8 +2,10 @@
 
 Install once:  pip install -r requirements.txt
 Run:  python run.py
+Forgot a password:  python run.py --set-password NAME
 """
 import argparse
+import getpass
 import sys
 import threading
 import webbrowser
@@ -12,6 +14,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from waitress import serve
 
+from api.accounts import AccountError, Accounts
 from api.app import create_app, data_folder
 from api.mcp_server import create_mcp
 from api.storage import Storage
@@ -20,9 +23,23 @@ parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--port", type=int, default=5050)
 parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
 parser.add_argument("--mcp-stdio", action="store_true", help="only serve published models to the AI tool that started this program")
+parser.add_argument("--set-password", metavar="NAME", help="set a new password and stop; creates an admin when the name is new")
 args = parser.parse_args()
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
+if args.set_password:
+    accounts = Accounts(Storage(data_folder()).file)
+    password = getpass.getpass(f"New password for {args.set_password}: ")
+    if password != getpass.getpass("Again: "):
+        sys.exit("The two passwords differ. Nothing was changed.")
+    try:
+        if any(p["name"].lower() == args.set_password.lower() for p in accounts.all()):
+            accounts.set_password(args.set_password, password)
+        else:
+            accounts.add(args.set_password, password, "admin")
+    except AccountError as e:
+        sys.exit(f"{e}. Nothing was changed.")
+    sys.exit(print("Password saved."))
 mcp = create_mcp(Storage(data_folder()))
 if args.mcp_stdio:
     mcp.run()

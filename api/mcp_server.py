@@ -1,7 +1,8 @@
 """MCP server: other AI tools and chatbots read the KPIs of published models here.
 
 A model is served once it has a published version, and always in its latest published version; drafts are never read.
-It only reads, returns totals and never rows of people, and answers this computer only. There is no login yet.
+It only reads, returns totals and never rows of people, and answers this computer only.
+It does not ask for the Studio's login: any program on this computer can read these totals, so never put this port online as it is.
 
 run.py starts it over HTTP next to the Studio. For AI tools that start servers themselves:  python run.py --mcp-stdio
 """

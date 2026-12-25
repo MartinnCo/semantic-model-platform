@@ -1,9 +1,31 @@
-"""Models and table contents in one SQLite file. The browser decides what is inside both."""
+"""Models and table contents in one SQLite file. The browser decides what is inside both, except what needs an approver."""
+import hashlib
+import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 KINDS = ("models", "tables")
+# Changing these does not change how a KPI is computed. toDraft() in ui/src/core.js follows the same rule
+LOOKS = ("status", "label", "group", "unit", "synonyms", "hidden", "dimensions")
+
+
+class Refused(Exception):
+    """A change that would destroy or skip someone's work; the message is shown in the Studio."""
+
+
+def confirmed(model):
+    """{KPI name: fingerprint of its full definition, with the KPIs it is built on} for every KPI that is not a draft."""
+    metrics = {m["name"]: m for m in model.get("metrics", [])}
+
+    def definition(name, above=()):
+        m = metrics[name]
+        used = [m.get(k) for k in ("numerator", "denominator", "metric")] + re.findall(r"\w+", str(m.get("expression") or ""))
+        parts = sorted({n for n in used if n in metrics and n not in (*above, name)})
+        return [{k: v for k, v in m.items() if k not in LOOKS and v not in (None, "", [])}, *(definition(n, (*above, name)) for n in parts)]
+
+    return {n: hashlib.sha256(f"{m['status']}{json.dumps(definition(n), sort_keys=True)}".encode()).hexdigest() for n, m in metrics.items() if m.get("status", "draft") != "draft"}
 
 
 class Storage:
@@ -15,6 +37,7 @@ class Storage:
             db.execute("PRAGMA journal_mode = WAL")
             for kind in KINDS:
                 db.execute(f"CREATE TABLE IF NOT EXISTS {kind} (id TEXT PRIMARY KEY, body BLOB NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+            db.execute("CREATE TABLE IF NOT EXISTS approvals (model TEXT, definition TEXT, PRIMARY KEY (model, definition))")
 
     def _open(self):
         return sqlite3.connect(self.file, timeout=10)
@@ -37,5 +60,45 @@ class Storage:
     def put(self, kind, key, body):
         self._run(kind, "INSERT INTO {} (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body, updated = CURRENT_TIMESTAMP", (key, body))
 
-    def drop(self, kind, key):
-        self._run(kind, "DELETE FROM {} WHERE id = ?", (key,))
+    def add_table(self, key, body):
+        """For people who cannot approve: other contents under the same id would change published KPIs."""
+        if not self._run("tables", "INSERT INTO {} (id, body) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id", (key, body)):
+            raise Refused("This table is already stored")
+
+    def put_model(self, key, doc, replaces=None, approver=True):
+        """Save a model. Returns the KPIs that went back to draft, because their definition was never confirmed by an approver.
+
+        replaces: the "rev" values the browser last saw or tried to save. Anything else stored means that someone else saved in between.
+        """
+        with closing(self._open()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT body FROM models WHERE id = ?", (key,)).fetchone()
+            old = json.loads(row[0]) if row else {}
+            if replaces is not None and old.get("rev", "") not in replaces:
+                raise Refused("Someone else changed this model after you opened it, so your last changes are not saved" if row else "Someone else deleted this model, so your last changes are not saved")
+            drafted = []
+            if not approver:
+                doc["versions"] = old.get("versions", [])
+                known = {h for m in [old.get("model", {}), *(v["model"] for v in doc["versions"])] for h in confirmed(m).values()}
+                db.executemany("INSERT OR IGNORE INTO approvals VALUES (?, ?)", [(key, h) for h in known])
+                known |= {h for h, in db.execute("SELECT definition FROM approvals WHERE model = ?", (key,))}
+                drafted = [n for n, h in confirmed(doc["model"]).items() if h not in known]
+                for m in doc["model"].get("metrics", []):
+                    if m["name"] in drafted:
+                        m["status"] = "draft"
+            db.execute("INSERT INTO models (id, body) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body, updated = CURRENT_TIMESTAMP", (key, json.dumps(doc, ensure_ascii=False).encode()))
+        return drafted
+
+    def drop_model(self, key, approver=True):
+        with closing(self._open()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT body FROM models WHERE id = ?", (key,)).fetchone()
+            if row and not approver and json.loads(row[0]).get("versions"):
+                raise Refused("This model is published, so only an approver can delete it")
+            db.execute("DELETE FROM models WHERE id = ?", (key,))
+            db.execute("DELETE FROM approvals WHERE model = ?", (key,))
+
+    def drop_table(self, key):
+        """Only a table no model uses. A new one stays for a day, because the model that uses it may not be saved yet."""
+        if not self._run("tables", "DELETE FROM {} WHERE id = ? AND updated < datetime('now', '-1 day') AND NOT EXISTS (SELECT 1 FROM models WHERE instr(CAST(body AS TEXT), ?)) RETURNING id", (key, json.dumps(key, ensure_ascii=False))):
+            raise Refused("This table is still in use, or it was added less than a day ago")

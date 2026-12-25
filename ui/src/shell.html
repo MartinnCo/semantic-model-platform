@@ -26,13 +26,14 @@
     <button class="ic" id="redo" data-a="redo" aria-label="Redo" title="Redo the change you undid (Ctrl Shift Z)"><i data-i="redo"></i><span>Redo</span></button>
     <button class="ic" id="tim" data-a="palette" aria-label="Search models, tables, fields, KPIs" title="Search models, tables, fields, KPIs (Ctrl K)"><i data-i="search"></i></button>
     <button class="gat" id="theme" data-a="theme" role="switch" aria-label="Dark theme" title="Turn the dark theme on or off"><i data-i="sun"></i><i data-i="moon"></i></button>
+    <button class="ic" id="me" data-a="account" aria-label="Your account" hidden><i data-i="user"></i></button>
     <button id="pub" data-a="publish">Publish<i data-i="right"></i></button>
   </div>
 </header>
 <div class="than"><div id="banner"></div><nav id="sub" class="phu-menu" aria-label="Section"></nav><main id="main" tabindex="-1"></main></div>
 <nav id="tab" class="tab" aria-label="Main screens"></nav>
 <button id="ask-open" data-a="assistant" aria-label="Ask about your KPIs" title="Ask about your KPIs" hidden><i data-i="chat"></i></button><aside id="va" aria-label="Assistant" hidden></aside>
-<dialog id="dlg"></dialog><div id="toast" role="status"></div><div id="tip" aria-hidden="true"></div>
+<dialog id="dlg"></dialog><dialog id="gate" aria-labelledby="gate-title"></dialog><div id="toast" role="status"></div><div id="tip" aria-hidden="true"></div>
 <script type="application/json" id="data">/*DATA*/</script>
 <script>
 {
@@ -44,6 +45,7 @@
 /*ASSISTANT*/
 /*DIALOGS*/
 /*DATABASE*/
+/*ACCOUNT*/
 /*APP*/
 }
 </script>

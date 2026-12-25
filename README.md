@@ -15,11 +15,28 @@ pip install -r requirements.txt
 python run.py
 ```
 
-The browser opens at `http://127.0.0.1:5050`. Models and tables are kept in one SQLite file, by default in `%LOCALAPPDATA%\SemanticStudio`. To move a model from the web version, export it there and import it here.
+The browser opens at `http://127.0.0.1:5050`. The first time, create your account: it becomes the admin. Models and tables are kept in one SQLite file, by default in `%LOCALAPPDATA%\SemanticStudio`. To move a model from the web version, export it there and import it here.
+
+**Accounts and roles:** everyone signs in with a name and a password. An admin adds people with the account button at the top right, then People.
+
+| Role | May do |
+|---|---|
+| Viewer | See models, dashboards, KPIs and answers |
+| Designer | Also change drafts and read databases |
+| Approver | Also review and certify KPIs, publish versions, delete published models |
+| Admin | Also manage people |
+
+- The server checks every right, not only the screen. When a designer changes the calculation of a reviewed KPI, that KPI and those built on it go back to draft until an approver reviews them. Changing a join or a calculated field does not do this yet.
+- If two people change the same model, the second save is refused with a message, so nobody overwrites the other.
+- A session lasts 7 days. A new password signs the person out everywhere. After 5 wrong passwords, that name has to wait 15 minutes.
+- Forgot a password: an admin sets a new one. If no admin can sign in, run `python run.py --set-password NAME` on the computer that runs the Studio.
+- **Roles do not hide data.** Everyone who signs in, viewers too, can download the full tables of every model, because the browser computes the KPIs. Use synthetic data only until rules for columns and rows run on the server.
+
+To add a role, add a line to `ROLES` in `api/accounts.py` and in `ui/src/account.js`.
 
 **Connect PostgreSQL:** copy `.env.example` to `.env`, write the password after `STUDIO_DB_PASSWORD=` and restart. In the Studio open Data, choose PostgreSQL, and enter server, database and user. Use a database user that may only read. The Studio copies the chosen tables (up to 2,000,000 rows each); "Update data" reads them again and warns before anything breaks.
 
-**Try it with the HR sample:** the first command copies the HR files into the empty database `semantic_model_platform`. With the Studio running, the second one reads them back, compares the 20 KPIs with `kpi_baseline.json` and adds the model "HR management (PostgreSQL)" (Node.js is needed). To run the second command again without replacing that model, leave out `--save`.
+**Try it with the HR sample:** the first command copies the HR files into the empty database `semantic_model_platform`. With the Studio running, the second one reads them back, compares the 20 KPIs with `kpi_baseline.json` and adds the model "HR management (PostgreSQL)" (Node.js is needed). It signs in with the account named in `STUDIO_USER` and `STUDIO_PASSWORD`, an approver or admin; set both in the terminal first. To run the second command again without replacing that model, leave out `--save`.
 
 ```
 python scripts/load_postgres.py
@@ -55,13 +72,14 @@ If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a 
 
 The AI always reads the latest published version, never the draft, and only reviewed or certified KPIs. It gets totals, not rows. It cannot split or filter by a personal field with more than 20 values, such as names. Small groups are not hidden yet. AI services in the cloud, such as ChatGPT or Claude on the web, cannot reach this address until the Studio is online with a login.
 
-**Safety:** both servers answer this computer only and have no login. Do not put them online as they are.
+**Safety:** both servers answer this computer only. The Studio asks for a login, the MCP server does not: any program on this computer can read the totals of published models. Do not put them online as they are.
 
 | Folder or file | Job |
 |---|---|
 | `run.py` | Starts the server and opens the browser |
 | `api/app.py` | Flask routes: storage, sources, and the page itself |
-| `api/storage.py` | SQLite file with models and tables |
+| `api/accounts.py` | People, roles, passwords (stored as scrypt hashes) and sessions |
+| `api/storage.py` | SQLite file with models and tables, and which KPIs an approver confirmed |
 | `api/postgres.py` | Lists and reads PostgreSQL tables, read-only |
 | `api/assistant.py` | Finds the KPI a question means, with a Hugging Face model |
 | `api/mcp_server.py` | MCP server: serves published models to other AI tools |
@@ -87,13 +105,14 @@ python ui/build.py
 | `engine.js` | Computes KPIs from any model, writes DuckDB SQL, refuses joins that double count |
 | `data.js` | Reads CSV and Excel, detects types, stores tables |
 | `database.js` | PostgreSQL screens, used with the local server |
+| `account.js` | Sign in, rights on screen, people |
 | `core.js` | Open model, undo, checks, suggestions, impact, import and export |
 | `visuals.js`, `screens.js`, `dialogs.js`, `app.js` | Charts, screens, forms, events |
 | `assistant.js` | Ask: understands a question, one conversation per model |
 
 ## Next
 
-An online trial (GitHub Pages for the front end, PythonAnywhere for the API). Login is needed before any real data goes online.
+An online trial (GitHub Pages for the front end, PythonAnywhere for the API). Before that: rules that hide columns and rows on the server, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
 
 ## Third-party software and services
 
@@ -103,7 +122,7 @@ KPIs are computed in the browser. The backend stores models and reads databases.
 
 | Name | Used for | Runs where | Data it receives |
 |---|---|---|---|
-| Flask 3 (BSD) | The API | Your computer | None sent out |
+| Flask 3 (BSD), with Werkzeug | The API, password hashes | Your computer | None sent out |
 | Waitress 3 (ZPL) | Web server that runs Flask | Your computer | None sent out |
 | MCP Python SDK 2 (MIT), with Uvicorn and Starlette (BSD) | MCP server for other AI tools | Your computer | None sent out. An AI tool you connect may send the KPI figures it reads to its own provider |
 | psycopg 3 (LGPL) | PostgreSQL driver | Your computer | Connects only to the database you enter |

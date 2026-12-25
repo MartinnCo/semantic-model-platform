@@ -60,5 +60,7 @@ No serif below 17px: the strokes become too thin.
 - KPI: 272px list, definition, 404px result.
 - Charts use one cyan; a second series uses gray. Never two axes.
 - Ask: a round button at the bottom right of every screen opens a panel for the current model. On phones the panel fills the screen. Escape closes it.
+- Sign in: a full page with the monogram, a serif heading and one form, no decoration. The account button sits at the right of the header, also on phones.
+- What a role cannot do is hidden, not greyed out. Settings that also carry information stay visible and disabled.
 - Footer: name and purpose on the left, then Build, Verify and Use columns.
 - Connectors show the mark of the product. Marks we could not license are plain drawings of our own, never imitations of a logo.
