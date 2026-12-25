@@ -174,7 +174,7 @@ pip install pyyaml
 python scripts/check_model.py
 ```
 
-Beyond the usual parts, a model can hold calculated fields (`expression` on a column), time dimensions (`time_grain`), `dashboard` and `questions`.
+Beyond the usual parts, a model can hold calculated fields (`expression` on a column), time dimensions (`time_grain`), `dashboards` and `questions`. A dashboard is `{id, label, widgets}`; each chart in it has an `id`, a `type`, its KPIs, and a size: `w` columns out of 12 and `h` rows. The ids never change, because other parts point to them. Models that still have the older single `dashboard` list are converted when they are opened.
 
 `validate_data.py` computes `kpi_baseline.json` on its own, without reading the YAML. A changed calculation must be changed in both places.
 

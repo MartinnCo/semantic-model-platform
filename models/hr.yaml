@@ -594,15 +594,18 @@ metrics:
     unit: "%"
     dimensions: *training
 
-dashboard:
-  - {type: kpi, metric: headcount}
-  - {type: kpi, metric: female_ratio}
-  - {type: kpi, metric: turnover_rate}
-  - {type: kpi, metric: average_training_hours}
-  - {type: line, title: Month-end headcount, metric: headcount, by: year_month, wide: true}
-  - {type: columns, title: New hires and departures, metric: new_hires, metric2: departures, by: year_month, wide: true}
-  - {type: bar, title: Turnover rate by center, metric: turnover_rate, by: center}
-  - {type: bar, title: Headcount by center, metric: headcount, by: center}
+dashboards:
+  - id: main
+    label: Workforce overview
+    widgets:
+      - {id: w1, type: kpi, metric: headcount, w: 3, h: 3}
+      - {id: w2, type: kpi, metric: female_ratio, w: 3, h: 3}
+      - {id: w3, type: kpi, metric: turnover_rate, w: 3, h: 3}
+      - {id: w4, type: kpi, metric: average_training_hours, w: 3, h: 3}
+      - {id: w5, type: line, title: Month-end headcount, metric: headcount, by: year_month, w: 12, h: 6}
+      - {id: w6, type: columns, title: New hires and departures, metric: new_hires, metric2: departures, by: year_month, w: 12, h: 6}
+      - {id: w7, type: bar, title: Turnover rate by center, metric: turnover_rate, by: center, w: 6, h: 6}
+      - {id: w8, type: bar, title: Headcount by center, metric: headcount, by: center, w: 6, h: 6}
 
 # Expected results come from kpi_baseline.json, computed without this model
 questions:
