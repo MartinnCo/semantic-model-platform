@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import Lock
 
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-SURE, CLOSE, MARGIN, CHOICES = 0.55, 0.30, 0.06, 3
+SURE, CLOSE, MARGIN, CHOICES = 0.55, 0.30, 0.10, 3
 NOT_A_SHARE = 0.20  # taken off a KPI that is no percentage when the question asks for one
 TIME = re.compile(r"\b(in|for|during|of|trong|vào)?\s*(năm|quý|tháng|year|quarter|month|q)?\s*\b(?:(?:19|20)\d\d|q[1-4])\b", re.I)
 SHARE = re.compile(r"%|\b(percent|percentage|share|ratio|rate|proportion|tỷ lệ|tỉ lệ|phần trăm)\b", re.I)
