@@ -21,12 +21,14 @@ const fit=m=>{for(const k of ['datasets','relationships','dimensions','metrics',
 
 /* ---------- history and saving ---------- */
 let before='',undoList=[],redoList=[],saveTimer;
-const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(!D)return;D.model=M;Store.put('models',D.id,clone(D))},150);saveUi()};
+const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(!D||!can('edit'))return;D.model=M;Store.put('models',D.id,clone(D))},150);saveUi()};
 const saveUi=()=>{try{localStorage[UI_KEY]=JSON.stringify({doc:D?.id,screen:S.screen,period:S.period})}catch{}};
 // Every change goes through here: one step to undo, a fresh engine, a save
-function change(message,edit){const r=edit();if(r===false)return false;undoList.push(before);if(undoList.length>60)undoList.shift();redoList=[];before=JSON.stringify(M);D.dirty=true;D.updated=Date.now();engine();save();draw(true);if(message)toast(message,true);return true}
+function change(message,edit){if(!can('edit')){draw(true);toast('Your role can view this model, not change it');return false}const r=edit();if(r===false)return false;undoList.push(before);if(undoList.length>60)undoList.shift();redoList=[];before=JSON.stringify(M);D.dirty=true;D.updated=Date.now();engine();save();draw(true);if(message)toast(message,true);return true}
 const step=(a,b)=>{if(!a.length)return false;b.push(before);before=a.pop();M=D.model=JSON.parse(before);D.dirty=true;S.pick={};engine();save();draw(true);return true};
 const undo=()=>step(undoList,redoList)&&toast('Undone'),redo=()=>step(redoList,undoList)&&toast('Redone');
+// The server sends KPIs back to draft when their definition was never confirmed by an approver
+function backToDraft(id,names){const doc=DOCS.find(d=>d.id===id);if(!doc)return;for(const m of doc.model.metrics)if(names.includes(m.name))m.status='draft';if(doc===D){before=JSON.stringify(M);engine();draw(true)}toast(`${many(names.length,'KPI')} went back to draft. An approver can review ${names.length===1?'it':'them'}`)}
 let toastTimer;const toast=(t,canUndo)=>{const x=$('#toast');x.textContent=t;if(canUndo){const b=document.createElement('button');b.className='lk';b.textContent='Undo';b.onclick=undo;x.append(b)}clearTimeout(toastTimer);toastTimer=setTimeout(()=>x.textContent='',canUndo?6000:3800)};
 
 /* ---------- models ---------- */
@@ -38,9 +40,9 @@ async function loadData(models){const need=new Set(models.flatMap(m=>m.datasets.
 async function openDoc(doc,screen){await loadData([doc.model]);D=doc;M=fit(doc.model);before=JSON.stringify(M);undoList=[];redoList=[];Object.assign(S,{pick:{},kpi:'',table:'',field:'',by:'',trace:'',sim:null,edit:false,slices:{},open:{},period:''});engine();saveUi();go(screen||(M.datasets.length?'overview':'sources'))}
 async function newDoc(label,description){const doc={id:newId('m'),model:blankModel(label,description),versions:[],updated:Date.now()};DOCS.push(doc);await Store.put('models',doc.id,clone(doc));await openDoc(doc,'sources');toast(`Created ${label}`)}
 async function copyDoc(doc){const c=clone(doc);c.id=newId('m');c.model.label=`${doc.model.label} copy`;c.model.name=snake(c.model.label);c.versions=[];delete c.sample;c.updated=Date.now();DOCS.push(c);await Store.put('models',c.id,clone(c));draw(true);toast(`Copied to ${c.model.label}`)}
-async function dropDoc(doc){DOCS=DOCS.filter(d=>d!==doc);await Store.drop('models',doc.id);if(D===doc){D=null;if(DOCS.length)await openDoc(DOCS[0],'models');else{M=null;E=null;saveUi();go('models')}}else draw(true);sweep();toast(`Deleted ${doc.model.label}`)}
+async function dropDoc(doc){if(!await Store.drop('models',doc.id))return;DOCS=DOCS.filter(d=>d!==doc);if(D===doc){D=null;if(DOCS.length)await openDoc(DOCS[0],'models');else{M=null;E=null;saveUi();go('models')}}else draw(true);sweep();toast(`Deleted ${doc.model.label}`)}
 // Remove stored tables that no model or published version uses any more
-async function sweep(){const used=new Set(DOCS.flatMap(d=>[d.model,...d.versions.map(v=>v.model)]).flatMap(m=>m.datasets.map(x=>x.data))),keys=await Store.keys('tables').catch(()=>null);for(const k of keys||[])if(!used.has(k)&&!undoList.some(u=>u.includes(k)))Store.drop('tables',k)}
+async function sweep(){if(!can('edit'))return;const used=new Set(DOCS.flatMap(d=>[d.model,...d.versions.map(v=>v.model)]).flatMap(m=>m.datasets.map(x=>x.data))),keys=await Store.keys('tables').catch(()=>null);for(const k of keys||[])if(!used.has(k)&&!undoList.some(u=>u.includes(k)))Store.drop('tables',k)}
 const keepTable=async data=>{const k=newId('t');DATA.set(k,data);if(!await Store.put('tables',k,data))toast('The data could not be saved. Export the model before you close the page.');return k};
 
 /* ---------- periods and numbers ---------- */

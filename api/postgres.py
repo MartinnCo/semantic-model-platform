@@ -39,7 +39,8 @@ def connect(c):
     if port and not port.isdigit():
         raise SourceError("The port after the server name must be a number")
     try:
-        db = psycopg.connect(host=host, port=port or 5432, dbname=c["database"], user=c["user"], password=os.environ.get(secret) if secret else None,
+        # require_auth: whoever enters the server name must not receive the password itself, only proof that the Studio knows it
+        db = psycopg.connect(require_auth="scram-sha-256,md5,none", host=host, port=port or 5432, dbname=c["database"], user=c["user"], password=os.environ.get(secret) if secret else None,
                              connect_timeout=8, application_name="Semantic Studio", options="-c default_transaction_read_only=on -c statement_timeout=120000")
     except psycopg.OperationalError as e:
         text = str(e).lower()

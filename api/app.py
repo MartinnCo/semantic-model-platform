@@ -1,16 +1,26 @@
-"""Flask application. It answers this computer only; there is no login yet."""
+"""Flask application. It answers this computer only, and only people who signed in."""
 import json
 import os
 from pathlib import Path
 
 import psycopg
-from flask import Flask, Response, abort, jsonify, request
+from flask import Flask, Response, abort, g, jsonify, request
 
 from . import postgres
+from .accounts import SESSION_SECONDS, AccountError, Accounts
 from .assistant import Assistant, NotReady, model_folder
-from .storage import KINDS, Storage
+from .storage import KINDS, Refused, Storage
 
 PAGE = Path(__file__).resolve().parent.parent / "ui/index.html"
+COOKIE = "studio_session"
+
+
+def needs(right):
+    """What a person must be allowed to do to call a route. Without this mark, any signed-in person can. None: open to everyone."""
+    def mark(view):
+        view.needs = right
+        return view
+    return mark
 
 
 def data_folder():
@@ -26,6 +36,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
     app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
     folder = folder or data_folder()
     store, assistant = Storage(folder), Assistant(model_folder(folder))
+    accounts = Accounts(store.file)
 
     @app.before_request
     def only_this_computer():
@@ -34,6 +45,30 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
             abort(403, "Unknown host")
         if request.path.startswith("/api/") and request.headers.get("X-Studio") != "1":
             abort(403, "Missing X-Studio header")
+
+    @app.before_request
+    def only_people_with_the_right():
+        g.person = accounts.person(request.cookies.get(COOKIE))
+        right = getattr(app.view_functions.get(request.endpoint), "needs", "view")
+        if right is None:
+            return
+        if not g.person:
+            abort(401, "Sign in first")
+        if right not in g.person["can"]:
+            abort(403, f"Your role ({g.person['role']}) does not allow this")
+
+    @app.after_request
+    def never_cached(response):
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    @app.errorhandler(AccountError)
+    def account_error(e):
+        return jsonify(error=str(e)), e.status
+
+    @app.errorhandler(Refused)
+    def refused(e):
+        return jsonify(error=str(e)), 409
 
     @app.errorhandler(postgres.SourceError)
     def source_error(e):
@@ -44,6 +79,7 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         app.logger.warning("Database error: %s", e)
         return jsonify(error=f"The database reported: {str(e).splitlines()[0]}"), 422
 
+    @app.errorhandler(401)
     @app.errorhandler(403)
     @app.errorhandler(404)
     @app.errorhandler(413)
@@ -54,10 +90,87 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         return jsonify(error=getattr(e, "description", "Unexpected error")), getattr(e, "code", 500)
 
     @app.get("/")
+    @needs(None)
     def page():
         """The front end, told by a meta tag where the API is. It can also be hosted elsewhere."""
         html = PAGE.read_text(encoding="utf-8").replace("<head>", '<head>\n<meta name="studio-api" content="/api">', 1)
-        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
+        return Response(html, mimetype="text/html", headers={"X-Frame-Options": "DENY"})
+
+    def signed_in(name):
+        """Answer with who signed in, and give the browser a new session."""
+        token = accounts.open_session(name)
+        response = jsonify(user=accounts.person(token))
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="Strict", secure=request.is_secure)
+        return response
+
+    def fields(*names):
+        body = request.get_json()
+        if not isinstance(body, dict) or not all(isinstance(body.get(n), str) for n in names):
+            abort(400, f"{' and '.join(names)} must be text")
+        return [body[n] for n in names]
+
+    @app.get("/api/session")
+    @needs(None)
+    def session():
+        return jsonify(user=g.person, setup=accounts.empty())
+
+    @app.post("/api/session")
+    @needs(None)
+    def sign_in():
+        name, password = fields("name", "password")
+        return signed_in(accounts.check(name, password, request.remote_addr))
+
+    @app.delete("/api/session")
+    @needs(None)
+    def sign_out():
+        accounts.close_session(request.cookies.get(COOKIE, ""))
+        response = app.response_class(status=204)
+        response.delete_cookie(COOKIE, httponly=True, samesite="Strict")
+        return response
+
+    @app.post("/api/setup")
+    @needs(None)
+    def first_account():
+        """Open to anyone who can reach the server until it is used once. Before going online, create the account with run.py --set-password."""
+        name, password = fields("name", "password")
+        accounts.add(name, password, "admin", first=True)
+        return signed_in(name.strip())
+
+    @app.put("/api/password")
+    def own_password():
+        old, new = fields("old", "new")
+        name = accounts.check(g.person["name"], old, request.remote_addr)
+        accounts.set_password(name, new)
+        return signed_in(name)
+
+    @app.get("/api/people")
+    @needs("people")
+    def people():
+        return jsonify(accounts.all())
+
+    @app.post("/api/people")
+    @needs("people")
+    def add_person():
+        accounts.add(*fields("name", "password", "role"))
+        return "", 204
+
+    @app.put("/api/people/<name>")
+    @needs("people")
+    def change_person(name):
+        body = request.get_json()
+        if not isinstance(body, dict) or not body.keys() <= {"role", "password"}:
+            abort(400, "Only role and password can be changed")
+        if "role" in body:
+            accounts.set_role(name, body["role"])
+        if "password" in body:
+            accounts.set_password(name, body["password"])
+        return "", 204
+
+    @app.delete("/api/people/<name>")
+    @needs("people")
+    def remove_person(name):
+        accounts.remove(name)
+        return "", 204
 
     @app.get("/api/health")
     def health():
@@ -81,22 +194,34 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         return Response(body, mimetype="application/json") if body else abort(404, "Not stored")
 
     @app.put("/api/store/<kind>/<key>")
+    @needs("edit")
     def write(kind, key):
         check(kind)
         body = request.get_data()
         try:
-            good = isinstance(json.loads(body), dict)
+            doc = json.loads(body)
         except ValueError:
-            good = False
-        if not good:
+            doc = None
+        if not isinstance(doc, dict):
             abort(400, "The body must be a JSON object")
-        store.put(kind, key, body)
-        return "", 204
+        approver = "approve" in g.person["can"]
+        if kind == "tables":
+            store.put(kind, key, body) if approver else store.add_table(key, body)
+            return "", 204
+        if not isinstance(doc.get("model"), dict) or not isinstance(doc.get("versions"), list):
+            abort(400, "A model needs model and versions")
+        replaces = request.headers.get("X-Replaces")
+        drafted = store.put_model(key, doc, None if replaces is None else replaces.split(","), approver)
+        return jsonify(draft=drafted) if drafted else ("", 204)
 
     @app.delete("/api/store/<kind>/<key>")
+    @needs("edit")
     def drop(kind, key):
         check(kind)
-        store.drop(kind, key)
+        if kind == "tables":
+            store.drop_table(key)
+        else:
+            store.drop_model(key, "approve" in g.person["can"])
         return "", 204
 
     def connection(body):
@@ -108,10 +233,12 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None):
         return c
 
     @app.post("/api/sources/tables")
+    @needs("edit")
     def source_tables():
         return jsonify(postgres.list_tables(connection(request.get_json())))
 
     @app.post("/api/sources/read")
+    @needs("edit")
     def source_read():
         body = request.get_json()
         return jsonify(postgres.read_table(connection(body), str(body.get("schema")), str(body.get("table"))))
