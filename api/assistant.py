@@ -76,7 +76,7 @@ def model_folder(data):
 if __name__ == "__main__":
     from dotenv import load_dotenv
 
-    from .app import data_folder
+    from .storage import data_folder
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     a = Assistant(model_folder(data_folder()))
     a.load(download=True)

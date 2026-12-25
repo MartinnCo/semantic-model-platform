@@ -11,8 +11,8 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from api.app import data_folder  # noqa: E402
 from api.assistant import Assistant, model_folder  # noqa: E402
+from api.storage import data_folder  # noqa: E402
 
 QUESTIONS = {
     "hr": [

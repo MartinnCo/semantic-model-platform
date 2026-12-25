@@ -1,6 +1,7 @@
 """Models and table contents in one SQLite file. The browser decides what is inside both, except what needs an approver."""
 import hashlib
 import json
+import os
 import re
 import sqlite3
 from contextlib import closing
@@ -13,6 +14,14 @@ LOOKS = ("status", "label", "group", "unit", "synonyms", "hidden", "dimensions")
 
 class Refused(Exception):
     """A change that would destroy or skip someone's work; the message is shown in the Studio."""
+
+
+def data_folder():
+    if os.environ.get("STUDIO_DATA"):
+        return Path(os.environ["STUDIO_DATA"])
+    # Not in the project folder: OneDrive would lock and copy the database while it is in use
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "SemanticStudio" if base else Path.home() / ".local/share/semantic-studio"
 
 
 def confirmed(model):

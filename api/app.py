@@ -1,8 +1,6 @@
 """Flask application. It answers this computer only, and only people who signed in."""
 import hashlib
 import json
-import os
-from pathlib import Path
 
 import psycopg
 from flask import Flask, Response, abort, g, jsonify, request
@@ -13,7 +11,7 @@ from .assistant import Assistant, NotReady, model_folder
 from .gate import Engine, EngineError, for_viewer
 from .packing import page as studio_page
 from .packing import sample_table, without
-from .storage import KINDS, Refused, Storage
+from .storage import KINDS, Refused, Storage, data_folder
 
 COOKIE = "studio_session"
 
@@ -24,14 +22,6 @@ def needs(right):
         view.needs = right
         return view
     return mark
-
-
-def data_folder():
-    if os.environ.get("STUDIO_DATA"):
-        return Path(os.environ["STUDIO_DATA"])
-    # Not in the project folder: OneDrive would lock and copy the database while it is in use
-    base = os.environ.get("LOCALAPPDATA")
-    return Path(base) / "SemanticStudio" if base else Path.home() / ".local/share/semantic-studio"
 
 
 def create_app(folder=None, hosts=("127.0.0.1", "localhost"), mcp=None, engine=None):
