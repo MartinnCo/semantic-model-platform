@@ -15,10 +15,10 @@ from dotenv import load_dotenv
 from waitress import serve
 
 from api.accounts import AccountError, Accounts
-from api.app import create_app, data_folder
+from api.app import create_app
 from api.gate import Engine
 from api.mcp_server import create_mcp
-from api.storage import Storage
+from api.storage import Storage, data_folder
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--port", type=int, default=5050)
