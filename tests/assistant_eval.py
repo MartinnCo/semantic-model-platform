@@ -3,7 +3,6 @@
 Run after "python -m api.assistant":  python tests/assistant_eval.py
 A wrong pick is worse than asking back, so the script fails only on too many wrong picks.
 """
-import json
 import sys
 from pathlib import Path
 
@@ -66,38 +65,26 @@ UNSEEN = {
         ("Thời tiết ngày mai thế nào?", None)]}
 
 
-def catalog(name):
-    metrics = yaml.safe_load((ROOT / f"models/{name}.yaml").read_text(encoding="utf-8"))["metrics"]
-    return {m["name"]: [m["label"], *m.get("synonyms", []), m.get("description", "")] for m in metrics if not m.get("hidden")}
-
-
 load_dotenv(ROOT / ".env")
 assistant = Assistant(model_folder(data_folder()))
-if "--scores" in sys.argv:
-    # One line per question: closeness x 100 to every text of every KPI, to tune the rules without the model
-    assistant.load()
-    for name in QUESTIONS:
-        items = catalog(name)
-        print("KPIS", name, json.dumps({k: len([t for t in v if t]) for k, v in items.items()}, separators=(",", ":")))
-        for part, questions in (("seen", QUESTIONS), ("unseen", UNSEEN)):
-            for question, expected in questions[name]:
-                print(part, name, json.dumps([question, expected, [[assistant.closeness(question, t) for t in v if t] for v in items.values()]], ensure_ascii=False, separators=(",", ":")))
-    sys.exit()
-
-count = {"right": 0, "asked, right one offered": 0, "asked, right one missing": 0, "wrong": 0}
-for name, questions in QUESTIONS.items():
-    metrics = yaml.safe_load((ROOT / f"models/{name}.yaml").read_text(encoding="utf-8"))["metrics"]
-    items = {m["name"]: [m["label"], *m.get("synonyms", []), m.get("description", "")] for m in metrics if not m.get("hidden")}
-    for question, expected in questions:
-        r = assistant.match(question, items)
-        if r["pick"]:
-            result = "right" if r["pick"] == expected else "wrong"
-        elif expected is None:
-            result = "asked, right one missing" if r["choices"] else "right"
-        else:
-            result = "asked, right one offered" if expected in r["choices"] else "asked, right one missing"
-        count[result] += 1
-        if result != "right":
-            print(f"{result}: {question} -> {r['pick'] or r['choices']} ({r['score']}), expected {expected}")
-print(count)
-sys.exit(count["wrong"] > 2)
+failed = False
+for part, sets in (("seen", QUESTIONS), ("unseen", UNSEEN)):
+    count = {"right": 0, "asked, right one offered": 0, "asked, right one missing": 0, "wrong": 0}
+    for name, questions in sets.items():
+        metrics = [m for m in yaml.safe_load((ROOT / f"models/{name}.yaml").read_text(encoding="utf-8"))["metrics"] if not m.get("hidden")]
+        items = {m["name"]: [t for t in (m["label"], *m.get("synonyms", []), m.get("description")) if t] for m in metrics}
+        percent = {m["name"] for m in metrics if m.get("unit") == "%"}
+        for question, expected in questions:
+            r = assistant.match(question, items, percent)
+            if r["pick"]:
+                result = "right" if r["pick"] == expected else "wrong"
+            elif expected is None:
+                result = "asked, right one missing" if r["choices"] else "right"
+            else:
+                result = "asked, right one offered" if expected in r["choices"] else "asked, right one missing"
+            count[result] += 1
+            if result != "right":
+                print(f"{part}, {result}: {question} -> {r['pick'] or r['choices']} ({r['score']}), expected {expected}")
+    print(part, count)
+    failed |= count["wrong"] > 2
+sys.exit(failed)

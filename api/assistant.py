@@ -14,7 +14,9 @@ from threading import Lock
 
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 SURE, CLOSE, MARGIN, CHOICES = 0.55, 0.30, 0.06, 3
+NOT_A_SHARE = 0.20  # taken off a KPI that is no percentage when the question asks for one
 TIME = re.compile(r"\b(in|for|during|of|trong|vào)?\s*(năm|quý|tháng|year|quarter|month|q)?\s*\b(?:(?:19|20)\d\d|q[1-4])\b", re.I)
+SHARE = re.compile(r"%|\b(percent|percentage|share|ratio|rate|proportion|tỷ lệ|tỉ lệ|phần trăm)\b", re.I)
 
 
 class NotReady(Exception):
@@ -52,16 +54,13 @@ class Assistant:
         size = sum(x * x for x in v) ** 0.5 or 1
         return tuple(x / size for x in v)
 
-    def closeness(self, question, text):
-        """How near two texts are in meaning, 100 is the same."""
-        asked = " ".join(TIME.sub(" ", question).split()) or question
-        return round(100 * sum(a * b for a, b in zip(self.vector(asked), self.vector(text))))
-
-    def match(self, question, items):
-        """items: {id: [name, other names, description]}. Returns the item that is clearly meant, or the likely ones."""
+    def match(self, question, items, percent=()):
+        """items: {id: [name, other names, description]}; percent: ids measured in %. Returns the item that is clearly meant, or the likely ones."""
         self.load()
         asked = self.vector(" ".join(TIME.sub(" ", question).split()) or question)
         scores = {k: max(sum(a * b for a, b in zip(asked, self.vector(t))) for t in texts) for k, texts in items.items() if texts}
+        if percent and SHARE.search(question):
+            scores = {k: s if k in percent else s - NOT_A_SHARE for k, s in scores.items()}
         ranked = sorted(scores, key=scores.get, reverse=True)
         if not ranked:
             return {"pick": None, "choices": []}

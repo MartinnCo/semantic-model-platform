@@ -120,10 +120,11 @@ def create_app(folder=None, hosts=("127.0.0.1", "localhost")):
     def assistant_match():
         body = request.get_json()
         items = body.get("items")
-        if not isinstance(items, dict) or not isinstance(body.get("question"), str):
+        percent = body.get("percent") or []
+        if not isinstance(percent, list) or not isinstance(items, dict) or not isinstance(body.get("question"), str):
             abort(400, "question and items are needed")
         try:
-            return jsonify(assistant.match(body["question"][:500], {str(k): [str(t)[:300] for t in v if t] for k, v in items.items()}))
+            return jsonify(assistant.match(body["question"][:500], {str(k): [str(t)[:300] for t in v if t] for k, v in items.items()}, set(map(str, percent))))
         except NotReady:
             return jsonify(error="The language model is not installed"), 503
 

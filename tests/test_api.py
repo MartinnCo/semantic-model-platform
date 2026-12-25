@@ -68,14 +68,15 @@ def test_assistant_needs_its_model(client):
 
 def test_assistant_picks_or_asks(tmp_path):
     a, seen = Assistant(tmp_path), []
-    points = {"revenue": [1, 0, 0], "sales target": [0.95, 0.31, 0], "staff": [0, 0, 1], "how much did we earn": [1, 0.17, 0], "who works here": [0, 0, 2], "weather": [0, -1, 0]}
+    points = {"revenue": [1, 0, 0], "sales target": [0.95, 0.31, 0], "staff": [0, 0, 1], "how much did we earn": [1, 0.17, 0], "who works here": [0, 0, 2], "weather": [0, -1, 0], "what share of staff": [0, 0, 1], "staff share": [0, 0.5, 1]}
     a.embed = lambda text: seen.append(text) or points[text.lower()]
     items = {"revenue": ["Revenue"], "target": ["Sales target"], "staff": ["Staff"]}
     assert a.match("who works here in 2026", items)["pick"] == "staff" and seen[0] == "who works here"
     unsure = a.match("how much did we earn", items)
     assert unsure["pick"] is None and set(unsure["choices"]) == {"revenue", "target"}
     assert a.match("weather", items) == {"pick": None, "choices": [], "score": 0.0}
-    assert len(seen) == 6  # every text is turned into a vector once
+    assert a.match("what share of staff", {"n": ["Staff"], "r": ["Staff share"]}, {"r"})["pick"] == "r"
+    assert len(seen) == 8  # every text is turned into a vector once
 
 
 @pytest.fixture

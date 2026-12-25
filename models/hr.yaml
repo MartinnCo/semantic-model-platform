@@ -252,7 +252,7 @@ metrics:
     group: Workforce size
     status: reviewed
     description: Employees still working on the reporting date.
-    synonyms: [employees, staff, how many people]
+    synonyms: [employees, staff, people who work here]
     type: simple
     dataset: fact_headcount
     agg: count_distinct
@@ -302,7 +302,7 @@ metrics:
     group: Workforce size
     status: reviewed
     description: Average years of service on the reporting date.
-    synonyms: [tenure, seniority]
+    synonyms: [tenure, seniority, years of service]
     type: simple
     dataset: fact_headcount
     agg: avg
@@ -372,6 +372,7 @@ metrics:
     group: Movements
     status: reviewed
     description: 'Transfers in the period, counted for the origin org unit.'
+    synonyms: [internal moves, people who moved to another department]
     type: simple
     dataset: fact_workforce_movement
     agg: count
