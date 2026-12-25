@@ -182,7 +182,7 @@ label.dt{display:none}@media(max-width:760px){label.dt{display:grid}.trang h1.kh
 @media(max-width:760px){.mach{grid-template-columns:minmax(0,1fr)!important}.mach .nut{width:168px}#pub{display:none}.brand{min-width:0;overflow:hidden}.brand b{font-size:13px;white-space:nowrap}.brand small{display:block;white-space:nowrap}}
 .the.kpis,.the.luat{padding:0}.the.dai{padding:20px 0}.the-noi{justify-content:start}.mach.tren{align-items:start}
 .phu-menu{padding-inline:max(18px,calc((100% - 1320px)/2 + 18px))}.luat .cum{padding-left:38px}
-@media(max-width:760px){.tua{display:none}.brand{justify-content:flex-start}.top .gat{min-height:30px}.phu-menu{display:grid;grid-template-columns:repeat(4,auto);padding:0 4px}.phu-menu button{padding:0 6px;font-size:13.5px}.luat .cum{padding-left:0}}
+@media(max-width:760px){.tua{display:none}.brand{justify-content:flex-start}.top .gat{min-height:30px}.phu-menu{display:grid;grid-template-columns:repeat(5,auto);padding:0 2px}.phu-menu button{padding:0 4px;font-size:13px}.luat .cum{padding-left:0}}
 
 /* logo: the owner's artwork, original colours */
 .logo{display:block;overflow:visible}.logo-fill{fill:url(#logo-dark)}.logo-line{stroke:url(#logo-dark)}[data-theme=light] .logo-fill{fill:url(#logo-light)}[data-theme=light] .logo-line{stroke:url(#logo-light)}

@@ -16,15 +16,18 @@ const setOf=n=>M.datasets.find(d=>d.name===n),fieldOf=(t,c)=>setOf(t)?.columns.f
 const tableLabel=n=>setOf(n)?.label||n,rowsOf=n=>DATA.get(setOf(n)?.data)?.rows??0,dataOf=n=>DATA.get(setOf(n)?.data);
 const fieldLabel=k=>{const [t,c]=k.split('.');return fieldOf(t,c)?.label||c};
 const engine=()=>{const by=new Map(M.datasets.map(d=>[d.name,DATA.get(d.data)]));E=Engine.open(M,n=>by.get(n),new Set(S.sim?[S.sim]:[]));CHECKS=null};
-const blankModel=(label,description='')=>({spec_version:'0.2',name:snake(label)||'model',label,version:'0.1.0',description,datasets:[],relationships:[],dimensions:[],metrics:[],dashboard:[],questions:[],connections:[]});
-const fit=m=>{for(const k of ['datasets','relationships','dimensions','metrics','dashboard','questions','connections'])m[k]??=[];for(const m1 of m.metrics)m1.status??='draft';return m};
+const blankModel=(label,description='')=>({spec_version:'0.2',name:snake(label)||'model',label,version:'0.1.0',description,datasets:[],relationships:[],dimensions:[],metrics:[],dashboard:[],questions:[],connections:[],units:['%','USD','VND','people','hours']});
+// Groups and units: names shared by KPIs, kept in the model so that an unused one stays. % is built in, because it changes how numbers are shown
+const LISTS={group:['groups','group'],unit:['units','unit']},listOf=(m,k)=>[...new Set([...(k==='unit'?['%']:[]),...(m[LISTS[k][0]]||[]),...m.metrics.map(x=>x[k])])].filter(Boolean),keepLists=m=>{for(const k in LISTS)m[LISTS[k][0]]=listOf(m,k)},sameItem=(k,v)=>listOf(M,k).find(x=>x.toLowerCase()===v.toLowerCase());
+function renameItem(k,from,to){const l=LISTS[k][0];M[l]=to?M[l].map(x=>x===from?to:x):M[l].filter(x=>x!==from);for(const m of M.metrics)if(m[k]===from)m[k]=to}
+const fit=m=>{for(const k of ['datasets','relationships','dimensions','metrics','dashboard','questions','connections'])m[k]??=[];for(const m1 of m.metrics)m1.status??='draft';keepLists(m);return m};
 
 /* ---------- history and saving ---------- */
 let before='',undoList=[],redoList=[],saveTimer;
 const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(!D||!can('edit'))return;D.model=M;Store.put('models',D.id,clone(D))},150);saveUi()};
 const saveUi=()=>{try{localStorage[UI_KEY]=JSON.stringify({doc:D?.id,screen:S.screen,period:S.period})}catch{}};
 // Every change goes through here: one step to undo, a fresh engine, a save
-function change(message,edit){if(!can('edit')){draw(true);toast('Your role can view this model, not change it');return false}const r=edit();if(r===false)return false;undoList.push(before);if(undoList.length>60)undoList.shift();redoList=[];before=JSON.stringify(M);D.dirty=true;D.updated=Date.now();engine();save();draw(true);if(message)toast(message,true);return true}
+function change(message,edit){if(!can('edit')){draw(true);toast('Your role can view this model, not change it');return false}const r=edit();if(r===false)return false;keepLists(M);undoList.push(before);if(undoList.length>60)undoList.shift();redoList=[];before=JSON.stringify(M);D.dirty=true;D.updated=Date.now();engine();save();draw(true);if(message)toast(message,true);return true}
 const step=(a,b)=>{if(!a.length)return false;b.push(before);before=a.pop();M=D.model=JSON.parse(before);D.dirty=true;S.pick={};engine();save();draw(true);return true};
 const undo=()=>step(undoList,redoList)&&toast('Undone'),redo=()=>step(redoList,undoList)&&toast('Redone');
 // The server sends KPIs back to draft when their definition was never confirmed by an approver
