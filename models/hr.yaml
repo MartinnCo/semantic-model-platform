@@ -252,7 +252,7 @@ metrics:
     group: Workforce size
     status: reviewed
     description: Employees still working on the reporting date.
-    synonyms: [employees, staff, people who work here]
+    synonyms: [employees, staff, workforce, workforce size, personnel, people who work here]
     type: simple
     dataset: fact_headcount
     agg: count_distinct
@@ -387,6 +387,7 @@ metrics:
     group: Movements
     status: reviewed
     description: 'New hires minus departures. Transfers are excluded. Equals the headcount change of each current org unit.'
+    synonyms: [workforce growth, headcount change, growth or decline in staff]
     type: derived
     expression: new_hires - departures
     unit: people

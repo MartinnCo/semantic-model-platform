@@ -59,3 +59,6 @@ No serif below 17px: the strokes become too thin.
 - Model: 240px list, diagram, 364px properties. On phones the properties become a bottom sheet.
 - KPI: 272px list, definition, 404px result.
 - Charts use one cyan; a second series uses gray. Never two axes.
+- Ask: a round button at the bottom right of every screen opens a panel for the current model. On phones the panel fills the screen. Escape closes it.
+- Footer: name and purpose on the left, then Build, Verify and Use columns.
+- Connectors show the mark of the product. Marks we could not license are plain drawings of our own, never imitations of a logo.
