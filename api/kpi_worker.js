@@ -44,7 +44,7 @@ function query(x,{metric,period,by,filters}){const m=metricOf(x,metric),dims=dim
 
 // For the screens of people who only view. A dimension that is closed or points at single people has no values and splits nothing
 const SINGLE='has values that belong to single people, so KPIs are not split by it';
-function view(x){const values={},reach={},single=new Set;for(const d of x.M.dimensions)if(!d.time_grain){values[d.name]=x.E.dimValues(d.name);if(values[d.name]&&identifies(x,d)){values[d.name]=null;single.add(d)}else if(!values[d.name]&&!x.E.attempt(()=>x.E.tree(d.column,d.column.split('.')[0]))&&identifies(x,d))single.add(d)}
+function view(x){const values={},reach={},single=new Set;for(const d of x.M.dimensions)if(!d.time_grain){values[d.name]=x.E.dimValues(d.name)??null;if(values[d.name]&&identifies(x,d)){values[d.name]=null;single.add(d)}else if(!values[d.name]&&!x.E.attempt(()=>x.E.tree(d.column,d.column.split('.')[0]))&&identifies(x,d))single.add(d)}
  for(const m of x.M.metrics){const no={};for(const d of x.M.dimensions){const e=single.has(d)?{message:`${d.label} ${SINGLE}`}:x.E.reach(m,d.name);if(e)no[d.name]=e.message}reach[m.name]=no}
  return {extent:x.E.extent(),values,reach}}
 function answer(x,{queries}){return queries.map(({metric,by,filters,period})=>{try{const m=x.M.metrics.find(m=>m.name===metric)||refuse('This KPI does not exist');for(const n of [by,...(filters||[]).map(f=>f.dim)]){const d=n&&dimOf(x,n);if(d&&identifies(x,d))refuse(`${d.label} ${SINGLE}`)}
