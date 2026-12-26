@@ -32,17 +32,22 @@ The browser opens at `http://127.0.0.1:5050`. The first time, create your accoun
 - Forgot a password: an admin sets a new one. If no admin can sign in, run `python run.py --set-password NAME` on the computer that runs the Studio.
 - For viewers, the server computes every number (Node.js 18 or later is needed). Designers and approvers get the tables they may read, because their browser computes the draft while they edit it.
 
-**Groups and access:** an admin opens Governance > Access to make groups of people and to choose who has access to a dashboard, a chart, a table or a field. Everything is open to all people with an account until it is limited.
+**Groups and access:** an admin opens Governance > Access to make groups of people and to choose who has access to a dashboard, a chart, a table, a field or some rows. Everything is open to all people with an account until it is limited.
 
 | Limited | Effect |
 |---|---|
 | Dashboard or chart | Left out for viewers without access. People who can edit models see all of them. The numbers stay available through the KPI and Ask, so limit the table or field to protect those |
 | Table or field | Closed to everyone else but admins, on dashboards, in KPIs, Ask and MCP. A KPI, dimension or filter that reads it is refused, never computed without it. Designers get the table without the field, and cannot replace the contents of that table |
+| Rows | Each group or person gets the numbers of the values chosen for them, for example Center = Data Center. The server adds this filter to every part of a KPI, and lists of values show only what those rows contain. People on several lists see the rows of all of them. Everyone else but admins sees no rows, unless the admin opens them |
+| Small groups | Figures about 1 to 4 people show as Hidden for viewers and MCP, and so does everything computed from them. The next smallest groups are hidden too when a hidden one would follow from the total |
 
 - A rule belongs to the data. It also holds in every other model that uses the same data, and for new contents of the table. A dashboard rule is copied along with its model.
 - The same field is often stored in several tables. The Studio offers to limit them together.
 - Joins may still use a closed key for viewers and MCP. Designers without access to a key lose the KPIs that need that join.
-- **Not covered yet:** rows (a manager who sees only their own unit) and small groups. A viewer can still filter down to one person's figures. A designer who may read a database can also reach a closed table there through another view or name, so give the database user of the Studio only what designers may see.
+- A KPI that cannot be limited to someone's rows, because its table is not joined to the field, is refused. A KPI follows its own join: departures count for the unit people left.
+- People who see part of the rows only can view models but not change them, whatever their role, because building needs whole tables.
+- To hide small groups, choose the field that tells people apart, such as the employee code. It works in every table that has this field. The limit of 5 is `FEW` in `ui/src/engine.js`.
+- **Not covered yet:** someone who compares periods or two different KPIs can sometimes still work out a small figure, a highest or lowest value can belong to one person, and there is no log of who changed access. Rules do not follow a file that someone imports again as a new table. A designer who may read a database can also reach a closed table there through another view or name, so give the database user of the Studio only what designers may see.
 
 To add a role, add a line to `ROLES` in `api/accounts.py` and in `ui/src/account.js`.
 
@@ -84,7 +89,7 @@ If drive C is almost full, set `STUDIO_DATA` and `STUDIO_MODELS` in `.env` to a 
 
 The AI always reads the latest published version, never the draft, and only reviewed or certified KPIs. It gets totals, not rows. It cannot split or filter by a personal field with more than 20 values, such as names. Small groups are not hidden yet. AI services in the cloud, such as ChatGPT or Claude on the web, cannot reach this address until the Studio is online with a login.
 
-Nobody signs in to the MCP server, so tables and fields that are limited to some people are refused there for everyone.
+Nobody signs in to the MCP server, so tables, fields and rows that are limited to some people are refused there for everyone.
 
 **Safety:** both servers answer this computer only. The Studio asks for a login, the MCP server does not: any program on this computer can read the totals of published models. Do not put them online as they are.
 
@@ -129,7 +134,7 @@ python ui/build.py
 
 ## Next
 
-An online trial (GitHub Pages for the front end, PythonAnywhere for the API). [docs/production-spec.md](docs/production-spec.md) holds the proposed requirements, an MCP test checklist and the roadmap. Before that: rules that hide rows and small groups, a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
+An online trial (GitHub Pages for the front end, PythonAnywhere for the API). [docs/production-spec.md](docs/production-spec.md) holds the proposed requirements, an MCP test checklist and the roadmap. Before that: a login for the MCP server, and a log of who did what. Create the first account with `--set-password` before the address is public, because the setup page is open to the first visitor.
 
 ## Third-party software and services
 

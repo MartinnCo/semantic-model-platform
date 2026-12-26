@@ -49,6 +49,8 @@ class Storage:
             db.execute("CREATE TABLE IF NOT EXISTS approvals (model TEXT, definition TEXT, PRIMARY KEY (model, definition))")
             # What is not open to everyone, see Accounts.closed. scope is the id of the model for dashboards and charts, and of the data for tables and fields
             db.execute("CREATE TABLE IF NOT EXISTS access (kind TEXT, scope TEXT, item TEXT, who TEXT COLLATE NOCASE, PRIMARY KEY (kind, scope, item, who))")
+            # Which rows people see, see Accounts.set_rows. scope is the id of the data, item a field of it, allowed a JSON list of its values, or null for all
+            db.execute("CREATE TABLE IF NOT EXISTS row_rules (scope TEXT, item TEXT, who TEXT COLLATE NOCASE, allowed TEXT, PRIMARY KEY (scope, item, who))")
 
     def _open(self):
         return sqlite3.connect(self.file, timeout=10)
@@ -93,7 +95,8 @@ class Storage:
             if any(scope == was for _, was in renewed for kind, scope, _ in closed if kind in ("table", "field")):
                 raise Refused("You do not have access to all of this table, so you cannot replace its data. Your last changes are not saved")
             inherit = "INSERT INTO access SELECT kind, ?1, item, who FROM access a WHERE scope = ?2 AND kind IN ({}) AND NOT EXISTS (SELECT 1 FROM access b WHERE b.kind = a.kind AND b.scope = ?1 AND b.item = a.item)"
-            db.executemany(inherit.format("'table', 'field'"), renewed)
+            db.executemany(inherit.format("'table', 'field', 'people'"), renewed)
+            db.executemany("INSERT INTO row_rules SELECT ?1, item, who, allowed FROM row_rules a WHERE scope = ?2 AND NOT EXISTS (SELECT 1 FROM row_rules b WHERE b.scope = ?1 AND b.item = a.item)", renewed)
             if not row and doc.get("copyOf"):
                 db.execute(inherit.format("'dashboard', 'chart'"), (key, str(doc["copyOf"])))
             drafted = []

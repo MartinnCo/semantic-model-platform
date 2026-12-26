@@ -1,5 +1,6 @@
 """People who can sign in, their roles, groups and sessions, and what is closed to whom, in the same SQLite file as the models."""
 import hashlib
+import json
 import secrets
 import sqlite3
 import time
@@ -11,7 +12,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 # view: read every model.  edit: change drafts and read databases.  approve: review KPIs, publish, delete published models.  people: manage accounts.
 ROLES = {"viewer": ("view",), "designer": ("view", "edit"), "approver": ("view", "edit", "approve"), "admin": ("view", "edit", "approve", "people")}
 SESSION_SECONDS = 7 * 24 * 3600
-KINDS = ("dashboard", "chart", "table", "field")
+# people: figures of a table about few people, where the item is the field that tells people apart
+KINDS = ("dashboard", "chart", "table", "field", "people")
 MIN_PASSWORD, MAX_PASSWORD = 10, 200
 TRIES, WAIT_SECONDS = 5, 15 * 60
 NOBODY = generate_password_hash(secrets.token_hex())  # checked for unknown names, so both answers take the same time
@@ -97,7 +99,7 @@ class Accounts:
 
     def remove(self, name):
         self._keep_an_admin("DELETE FROM people WHERE name = ?", name)
-        self._run(("DELETE FROM sessions WHERE name = ?", name), ("DELETE FROM members WHERE name = ?", name), ("DELETE FROM access WHERE who = 'user:' || ?", name))
+        self._run(("DELETE FROM sessions WHERE name = ?", name), ("DELETE FROM members WHERE name = ?", name), *[(f"DELETE FROM {t} WHERE who = 'user:' || ?", name) for t in ("access", "row_rules")])
 
     def groups(self):
         found = {i: {"id": i, "name": n, "people": []} for i, n in self._run("SELECT id, name FROM groups ORDER BY name")}
@@ -124,7 +126,7 @@ class Accounts:
 
     def remove_group(self, group):
         """What was open to this group only is then closed to everyone but admins."""
-        self._run(("DELETE FROM members WHERE grp = ?", group), ("DELETE FROM access WHERE who = 'group:' || ?", group), ("DELETE FROM groups WHERE id = ?", group))
+        self._run(("DELETE FROM members WHERE grp = ?", group), *[(f"DELETE FROM {t} WHERE who = 'group:' || ?", group) for t in ("access", "row_rules")], ("DELETE FROM groups WHERE id = ?", group))
 
     def access(self):
         """Everything that is not open to everyone, with who has access: "user:Ada" or "group:3"."""
@@ -137,12 +139,51 @@ class Accounts:
         """who: the only people and groups with access, besides admins. None opens it to everyone."""
         if kind not in KINDS or not isinstance(item, str) or not isinstance(scopes, list) or not scopes or not all(isinstance(s, str) and s for s in scopes):
             raise AccountError("Choose a dashboard, chart, table or field")
-        known = {f"user:{p['name']}" for p in self.all()} | {f"group:{g['id']}" for g in self.groups()}
-        if who is not None and (not isinstance(who, list) or not all(isinstance(w, str) and w in known for w in who)):
-            raise AccountError("Someone on this list no longer exists. Open it again")
+        if who is not None:
+            self._all_known(who, list)
         # The empty row keeps it closed, even after everyone on the list is removed
         rows = [] if who is None else ["", *set(who)]
         self._run(*[("DELETE FROM access WHERE kind = ? AND scope = ? AND item = ?", kind, s, item) for s in scopes], *[("INSERT INTO access VALUES (?, ?, ?, ?)", kind, s, item, w) for s in set(scopes) for w in rows])
+
+    def _all_known(self, who, kind):
+        known = {f"user:{p['name']}" for p in self.all()} | {f"group:{g['id']}" for g in self.groups()}
+        if not isinstance(who, kind) or not all(isinstance(w, str) and w in known for w in who):
+            raise AccountError("Someone on this list no longer exists. Open it again")
+
+    def _row_rules(self):
+        found = {}
+        for scope, item, who, allowed in self._run("SELECT scope, item, who, allowed FROM row_rules"):
+            found.setdefault((scope, item), {})[who] = json.loads(allowed)
+        return found
+
+    def row_rules(self):
+        return [{"scope": s, "item": i, "rows": rows} for (s, i), rows in self._row_rules().items()]
+
+    def set_rows(self, scopes, item, rows):
+        """rows: {who: the values of this field whose rows they see, or None for all}. "" is everyone else but admins, who see no rows unless it is None. rows None opens all rows to everyone."""
+        if not isinstance(item, str) or not item or not isinstance(scopes, list) or not scopes or not all(isinstance(s, str) and s for s in scopes):
+            raise AccountError("Choose a field")
+        if rows is not None:
+            self._all_known({w: v for w, v in rows.items() if w} if isinstance(rows, dict) else rows, dict)
+            rows = {"": [], **rows}
+            if rows[""] or not all(v is None or isinstance(v, list) and all(isinstance(x, str) for x in v) for v in rows.values()):
+                raise AccountError("Choose the values whose rows they see")
+        self._run(*[("DELETE FROM row_rules WHERE scope = ? AND item = ?", s, item) for s in scopes], *[("INSERT INTO row_rules VALUES (?, ?, ?, ?)", s, item, w, json.dumps(v)) for s in set(scopes) for w, v in (rows or {}).items()])
+
+    def _limits(self, name):
+        """{(data, field): values} when this person sees only some rows. Several lists for one field add up, several fields narrow each other down. Nobody (None) sees no rows of limited data."""
+        mine = {f"user:{name}", *(f"group:{g}" for g, in self._run(("SELECT grp FROM members WHERE name = ?", name)))} if name else set()
+        out = {}
+        for key, rows in self._row_rules().items():
+            lists = [v for who, v in rows.items() if who in mine] or [rows[""] if name else []]
+            if None not in lists:
+                out[key] = sorted({v for l in lists for v in l})
+        return out
+
+    def sight(self, person):
+        """What the numbers for this person are made from: what is closed to them, and the only rows they see."""
+        everything = person and "people" in person["can"]
+        return {"closed": self.closed(person), "rows": {} if everything else self._limits(person and person["name"])}
 
     def closed(self, person):
         """{(kind, scope, item)} this person has no access to. Admins have access to everything, nobody (None) only to what is open to everyone."""
@@ -176,4 +217,10 @@ class Accounts:
     def person(self, token):
         """Who a session belongs to, read again on every request so a new role counts at once."""
         rows = self._run(("SELECT p.name, p.role FROM sessions s JOIN people p ON p.name = s.name WHERE s.token = ? AND s.expires > ?", digest(token), time.time())) if token else []
-        return {"name": rows[0][0], "role": rows[0][1], "can": ROLES.get(rows[0][1], ())} if rows else None
+        if not rows:
+            return None
+        (name, role), = rows
+        can = ROLES.get(role, ())
+        # Building needs whole tables, so whoever may see some rows only gets numbers from the server, like a viewer
+        limited = "edit" in can and "people" not in can and bool(self._limits(name))
+        return {"name": name, "role": role, "can": ("view",) if limited else can, "limited": limited}
